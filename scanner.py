@@ -23,6 +23,7 @@ import os
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -83,20 +84,23 @@ STRATEGY_DEFAULTS = {
         "max_hold_days": 20,        # giorni di borsa (~4 settimane)
         "stop_atr": 2.0,
         "target_atr": 4.0,
-        "min_net_profit_eur": 15,
-        "require_market_uptrend": True,   # QQQ sopra la media a 200 giorni
+        "min_net_profit_eur": 12,
+        "require_market_uptrend": True,   # QQQ sopra la media a 200 giorni...
+        "market_tolerance_pct": 0.02,     # ...con tolleranza: basta che sia entro il 2% sotto la SMA200
         # --- filtri classici
-        "rsi_min": 50, "rsi_max": 70,
-        "min_vol_ratio": 1.4,       # volume del giorno / media 20 giorni
+        "rsi_min": 48, "rsi_max": 72,
+        "min_vol_ratio": 1.3,       # volume del giorno / media 20 giorni (prima 1,4)
+        "sma50_slope_tol": 0.002,   # SMA50 in salita o al massimo piatta (-0,2% in 10 giorni)
         # --- filtri anti falso breakout
-        "break_margin_atr": 0.1,    # la CHIUSURA deve stare oltre il massimo di almeno 0,1 ATR
-        "max_extension_atr": 1.5,   # ...ma non oltre 1,5 ATR (non inseguire un titolo gia' partito)
-        "min_close_position": 0.7,  # chiusura nel 30% alto della candela (niente ombre di rifiuto)
-        "max_bar_range_atr": 2.5,   # candela climax troppo larga = esaurimento
+        "break_margin_atr": 0.05,   # la CHIUSURA deve stare oltre il massimo di almeno 0,05 ATR
+        "max_extension_atr": 1.8,   # ...ma non oltre 1,8 ATR (non inseguire un titolo gia' partito)
+        "min_close_position": 0.65, # chiusura nel 35% alto della candela (niente ombre di rifiuto)
+        "max_bar_range_atr": 2.8,   # candela climax troppo larga = esaurimento
         "max_signal_gap_atr": 1.5,  # gap d'apertura del giorno del segnale (notizie/earnings)
-        "max_base_depth_atr": 7.0,  # base dei 20 giorni ordinata (non troppo larga)
-        "min_pct_of_high52": 0.90,  # prezzo entro il 10% dal massimo annuale (poca resistenza sopra)
-        "require_rel_strength": True,  # meglio del Nasdaq (QQQ) negli ultimi 60 giorni
+        "max_base_depth_atr": 8.0,  # base dei 20 giorni ordinata (non troppo larga)
+        "min_pct_of_high52": 0.88,  # prezzo entro il 12% dal massimo annuale (poca resistenza sopra)
+        "require_rel_strength": True,  # non peggio del Nasdaq (QQQ) negli ultimi 60 giorni...
+        "rel_strength_tol": 0.02,   # ...con 2 punti percentuali di tolleranza
         # --- conferma all'apertura del giorno dopo
         "entry_tol_atr": 0.1,       # apre sotto (livello - 0,1 ATR) -> falso breakout, si annulla
         "entry_max_gap_atr": 1.0,   # apre oltre (chiusura + 1 ATR) -> non inseguire, si annulla
@@ -110,26 +114,38 @@ STRATEGY_DEFAULTS = {
         "max_hold_days": 5,         # giorni di borsa (= 1 settimana)
         "stop_atr": 1.5,
         "target_atr": 2.0,
-        "min_net_profit_eur": 15,
+        "min_net_profit_eur": 12,
         "require_market_uptrend": True,
+        "market_tolerance_pct": 0.02,
         "require_above_sma200": True,   # solo ipervenduti dentro un trend di fondo rialzista
         # --- RSI: basso e che torna a salire
-        "rsi_oversold": 40, "rsi_lookback": 5, "rsi_max_now": 55,
+        "rsi_oversold": 42, "rsi_lookback": 5, "rsi_max_now": 58,
         # --- MACD: linea MACD che taglia da sotto la linea segnale
-        "macd_cross_days": 2,       # 1 = incrocio avvenuto oggi; 2 = oggi o ieri
+        "macd_cross_days": 3,       # 1 = oggi; 2 = oggi o ieri; 3 = negli ultimi 3 giorni
         # --- spazio per salire e protezione dai "coltelli che cadono"
-        "min_room_atr": 0.25,       # il prezzo deve stare almeno 0,25 ATR sotto la media a 20 giorni (banda centrale)
+        "min_room_atr": 0.2,        # il prezzo deve stare almeno 0,2 ATR sotto la media a 20 giorni (banda centrale)
         "max_pullback_pct": 0.25,   # calo dal massimo a 20 giorni non oltre il 25%
         # --- conferme aggiuntive (ne servono almeno min_confirmations su 5)
-        "stoch_oversold": 35, "bb_lookback": 5,
-        "bb_near_pct": 0.10,        # Bollinger: basta il minimo entro il 10% della larghezza delle bande dal bordo inferiore
+        "stoch_oversold": 38, "bb_lookback": 5,
+        "bb_near_pct": 0.15,        # Bollinger: basta il minimo entro il 15% della larghezza delle bande dal bordo inferiore
         "bb_no_new_low": True,      # Bollinger: oggi non deve fare un nuovo minimo rispetto a ieri (ha smesso di scendere)
         "min_confirmations": 2,
+        "rebound_close_position": 0.55,  # candela di rimbalzo: chiusura nel 45% alto (prima 40%)
+        "vol_confirm_ratio": 0.9,   # volumi almeno al 90% della media (prima 100%)
         # --- conferma all'apertura del giorno dopo
         "entry_min_atr": 0.5,       # apre oltre 0,5 ATR sotto la chiusura -> rimbalzo fallito, annulla
         "entry_max_gap_atr": 1.0,   # apre oltre (chiusura + 1 ATR) -> rimbalzo gia' fatto, annulla
     },
 }
+BACKTEST_DEFAULTS = {
+    "enabled": True,
+    "history": "2y",          # storico scaricato nella scansione serale (circa 290 sedute testabili)
+    "min_trades": 30,         # operazioni simulate minime perche' il verdetto sulla strategia sia affidabile
+    "min_avg_net_eur": 0.0,   # netto medio per operazione simulata che la strategia deve superare
+    "min_profit_factor": 1.0, # profit factor minimo della strategia nel backtest
+    "min_ticker_trades": 3,   # sotto questa soglia lo storico del singolo titolo non pesa sul verdetto
+}
+
 LEGACY_BREAKOUT_KEYS = ("max_new_signals_per_day", "max_hold_days", "stop_atr",
                         "target_atr", "min_net_profit_eur")
 
@@ -137,11 +153,12 @@ LEGACY_BREAKOUT_KEYS = ("max_new_signals_per_day", "max_hold_days", "stop_atr",
 def load_config():
     with open(CONFIG_FILE, encoding="utf-8") as f:
         raw = json.load(f)
-    cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if k not in STRATEGY_DEFAULTS}}
+    cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if k not in STRATEGY_DEFAULTS and k != "backtest"}}
     legacy = {k: raw[k] for k in LEGACY_BREAKOUT_KEYS if k in raw}  # vecchio config.json piatto
     for name in STRATEGIES:
         extra = legacy if name == "breakout" else {}
         cfg[name] = {**STRATEGY_DEFAULTS[name], **extra, **raw.get(name, {})}
+    cfg["backtest"] = {**BACKTEST_DEFAULTS, **raw.get("backtest", {})}
     if os.environ.get("NTFY_TOPIC"):  # su GitHub il topic sta nei Secrets, non nel repo
         cfg["ntfy_topic"] = os.environ["NTFY_TOPIC"]
     return cfg
@@ -167,8 +184,25 @@ def strat_of(sig):
     return sig.get("strategy") or "breakout"   # i segnali vecchi erano tutti breakout
 
 
-def fetch(symbol, rng="1y"):
-    """Ritorna lista di barre giornaliere [{d,o,h,l,c,v}] o None."""
+def fetch(symbol, rng="1y", retries=2):
+    """Ritorna lista di barre giornaliere [{d,o,h,l,c,v}] o None (con nuovi tentativi)."""
+    for k in range(retries + 1):
+        bars = _fetch_once(symbol, rng, quiet=k < retries)
+        if bars:
+            return bars
+        if k < retries:
+            time.sleep(1.0 + k)
+    return None
+
+
+def fetch_many(symbols, workers=6, rng="1y"):
+    """Scarica piu' titoli in parallelo (circa 5-8 volte piu' veloce del ciclo sequenziale)."""
+    symbols = sorted(symbols)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return dict(zip(symbols, ex.map(lambda s: fetch(s, rng), symbols)))
+
+
+def _fetch_once(symbol, rng, quiet=False):
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
            f"?range={rng}&interval=1d")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -186,7 +220,8 @@ def fetch(symbol, rng="1y"):
                          "o": o, "h": h, "l": l, "c": c, "v": v})
         return bars
     except Exception as e:  # rete assente, simbolo errato, ecc.
-        print(f"  ! {symbol}: {e}", file=sys.stderr)
+        if not quiet:
+            print(f"  ! {symbol}: {e}", file=sys.stderr)
         return None
 
 
@@ -273,6 +308,17 @@ def atr(bars, n=14):
     return sum(trs) / n
 
 
+_CACHE = {}
+
+
+def cached(kind, bars, fn):
+    """Calcola un indicatore una sola volta per serie di barre (condiviso tra le strategie)."""
+    key = (kind, id(bars), len(bars))
+    if key not in _CACHE:
+        _CACHE[key] = fn()
+    return _CACHE[key]
+
+
 def close_position(b):
     """Dove chiude la candela nel suo range: 0 = sul minimo, 1 = sul massimo."""
     rng = b["h"] - b["l"]
@@ -352,12 +398,12 @@ def analyze_breakout(symbol, bars, cfg, bench):
     c = last["c"]
     s50, s200 = sma(closes, 50), sma(closes, 200)
     s50_10d_ago = sum(closes[-60:-10]) / 50
-    r = rsi_series(closes)[-1]
+    r = cached("rsi", bars, lambda: rsi_series(closes))[-1]
     base = bars[-21:-1]
     level = max(b["h"] for b in base)             # massimo dei 20 giorni PRIMA di oggi
     base_low = min(b["l"] for b in base)
     high52 = max(b["h"] for b in bars)
-    a = atr(bars)
+    a = cached("atr", bars, lambda: atr(bars))
     vol_ratio = last["v"] / sma(vols[:-1], 20)
     cpos = close_position(last)
     rng = last["h"] - last["l"]
@@ -368,7 +414,7 @@ def analyze_breakout(symbol, bars, cfg, bench):
         rel = (c / closes[-61] - 1) - (bench[-1] / bench[-61] - 1)
 
     checks = [
-        ("trend", c > s50 > s200 and s50 > s50_10d_ago),
+        ("trend", c > s50 > s200 and s50 >= s50_10d_ago * (1 - p["sma50_slope_tol"])),
         ("breakout (chiusura oltre il massimo)", c >= level + p["break_margin_atr"] * a),
         ("non inseguire (gia' esteso)", c - level <= p["max_extension_atr"] * a),
         ("chiusura forte", c > last["o"] and cpos >= p["min_close_position"]),
@@ -378,7 +424,7 @@ def analyze_breakout(symbol, bars, cfg, bench):
         ("gap da notizie", gap <= p["max_signal_gap_atr"] * a),
         ("base ordinata", (level - base_low) <= p["max_base_depth_atr"] * a),
         ("vicino ai massimi annuali", c >= p["min_pct_of_high52"] * high52),
-        ("forza relativa", (not p["require_rel_strength"]) or rel is None or rel > 0),
+        ("forza relativa", (not p["require_rel_strength"]) or rel is None or rel > -p["rel_strength_tol"]),
     ]
     failed = _first_failed(checks)
     if failed:
@@ -389,7 +435,7 @@ def analyze_breakout(symbol, bars, cfg, bench):
     why = [f"chiusura {c:.2f} sopra il massimo a 20 gg ({level:.2f})",
            f"volumi x{vol_ratio:.1f}", f"chiusura a {cpos * 100:.0f}% della candela"]
     if rel is not None:
-        why.append(f"meglio di QQQ di {rel * 100:+.1f}% (60 gg)")
+        why.append(f"vs QQQ {rel * 100:+.1f}% (60 gg)")
     sig, net = _build_signal(
         "breakout", symbol, last, c, a, p, cfg,
         rsi=round(r, 1), vol_ratio=round(vol_ratio, 2), level=round(level, 2),
@@ -411,13 +457,13 @@ def analyze_rimbalzo(symbol, bars, cfg, bench):
     vols = [b["v"] for b in bars]
     last = bars[-1]
     c = last["c"]
-    a = atr(bars)
+    a = cached("atr", bars, lambda: atr(bars))
     s200 = sma(closes, 200)
     vol_ratio = last["v"] / sma(vols[:-1], 20)
     cpos = close_position(last)
 
     # RSI: e' stato basso di recente e adesso risale
-    r_s = rsi_series(closes)
+    r_s = cached("rsi", bars, lambda: rsi_series(closes))
     r, r_prev = r_s[-1], r_s[-2]
     r_low = min(r_s[-p["rsi_lookback"]:])
 
@@ -470,10 +516,10 @@ def analyze_rimbalzo(symbol, bars, cfg, bench):
                    for j in (1, 2))
     if st_cross and min(k_s[-3:]) <= p["stoch_oversold"]:
         conf.append("stocastico: incrocio rialzista da ipervenduto")
-    if c > last["o"] and cpos >= 0.6:
+    if c > last["o"] and cpos >= p["rebound_close_position"]:
         conf.append("candela di rimbalzo (chiude verde in alto)")
-    if vol_ratio >= 1.0:
-        conf.append(f"volumi sopra media (x{vol_ratio:.1f})")
+    if vol_ratio >= p["vol_confirm_ratio"]:
+        conf.append(f"volumi nella media o sopra (x{vol_ratio:.1f})")
     if macd[cross_idx] < 0:
         conf.append("MACD incrocia sotto lo zero (pullback profondo)")
     if len(conf) < p["min_confirmations"]:
@@ -497,11 +543,17 @@ def analyze_rimbalzo(symbol, bars, cfg, bench):
 ANALYZERS = {"breakout": analyze_breakout, "rimbalzo": analyze_rimbalzo}
 
 
-def market_ok(bench):
+def market_gap(bench):
+    """Distanza di QQQ dalla sua SMA200 (es. -0.015 = 1,5% sotto). None se mancano i dati."""
     if not bench or len(bench) < 200:
-        return False
+        return None
     closes = [b["c"] for b in bench]
-    return closes[-1] > sma(closes, 200)
+    return closes[-1] / sma(closes, 200) - 1
+
+
+def market_ok(bench, tol=0.0):
+    g = market_gap(bench)
+    return g is not None and g > -tol
 
 
 # ------------------------------------------------------ tracciamento esiti
@@ -596,6 +648,110 @@ def update_open(state, data, cfg, warn=None, intraday=False):
     return notes
 
 
+# ------------------------------------------------------------- backtest
+def _bench_index(bench):
+    """Per ogni data di QQQ: (indice, distanza dalla SMA200) per filtrare il mercato nel passato."""
+    if not bench:
+        return {}
+    closes = [b["c"] for b in bench]
+    s200 = sma_series(closes, 200)
+    return {b["d"]: (i, (closes[i] / s200[i] - 1) if s200[i] else None) for i, b in enumerate(bench)}
+
+
+def backtest_symbol(name, sym, bars, cfg, bench, bidx):
+    """Rifa' girare la strategia giorno per giorno sullo storico di un titolo (senza guardare il futuro)
+    e simula ogni segnale con le stesse regole dal vivo: conferma all'apertura, stop, obiettivo,
+    scadenza, uscita sul falso breakout, costi e tasse. Ritorna la lista delle operazioni chiuse."""
+    p = cfg[name]
+    trades, i, n = [], 210, len(bars) if bars else 0
+    bench_closes = [b["c"] for b in bench] if bench else None
+    while i < n - 1:
+        day = bars[i]["d"]
+        bi = bidx.get(day)
+        if p["require_market_uptrend"]:
+            if not bi or bi[1] is None or bi[1] <= -p.get("market_tolerance_pct", 0):
+                i += 1
+                continue
+        hist = bars[:i + 1]
+        bc = bench_closes[:bi[0] + 1] if (bench_closes and bi) else None
+        _CACHE.clear()                      # le fette sono oggetti nuovi: niente cache tra un giorno e l'altro
+        sig, _ = ANALYZERS[name](sym, hist, cfg, bc)
+        if not sig:
+            i += 1
+            continue
+        st = {"pending": [sig], "open": [], "closed": [], "cancelled": []}
+        future = {sym: bars}
+        activate_pending(st, future, cfg)
+        if st["open"]:
+            update_open(st, future, cfg)
+        if st["closed"]:
+            t = st["closed"][0]
+            trades.append({"symbol": sym, "entry_date": t["entry_date"], "exit_date": t["exit_date"],
+                           "result_net": t["result_net"], "reason": t["reason"]})
+            # niente nuovo segnale sullo stesso titolo finche' l'operazione e' aperta (come dal vivo)
+            i = next((k for k in range(i, n) if bars[k]["d"] > t["exit_date"]), n)
+        elif st["open"]:
+            break                           # operazione ancora aperta a fine storico: non conteggiata
+        else:
+            i += 1                          # annullato all'apertura
+    _CACHE.clear()
+    return trades
+
+
+def run_backtest(data, cfg, bench):
+    """Backtest di entrambe le strategie su tutto l'universo. Ritorna {strategia: [operazioni]}."""
+    bidx = _bench_index(bench)
+    out = {}
+    for name in STRATEGIES:
+        if not cfg[name]["enabled"]:
+            continue
+        t0, trades = time.time(), []
+        for sym in UNIVERSE:
+            if data.get(sym):
+                trades += backtest_symbol(name, sym, data[sym], cfg, bench, bidx)
+        out[name] = trades
+        print(f"[BACKTEST {LABELS[name]}] {len(trades)} operazioni simulate in {time.time() - t0:.0f}s")
+    return out
+
+
+def _brief(stats):
+    keys = ("n", "win", "avg", "pf", "mdd", "verdict")
+    return {k: stats.get(k) for k in keys}
+
+
+def backtest_verdict(sig, bt_trades, cfg):
+    """Verdetto del backtest su un segnale: 'confermato' o 'non confermato', con le motivazioni.
+    Confermato = la strategia e' in attivo sullo storico (campione sufficiente, netto medio e profit
+    factor sopra soglia) E, se il titolo ha abbastanza precedenti, anche sul titolo e' in attivo."""
+    b = cfg["backtest"]
+    all_t = bt_trades.get(strat_of(sig)) or []
+    tick_t = [t for t in all_t if t["symbol"] == sig["symbol"]]
+    s, t = tradestats.summarize(all_t), tradestats.summarize(tick_t)
+    reasons, ok = [], True
+    if s["n"] < b["min_trades"]:
+        ok = False
+        reasons.append(f"strategia: solo {s['n']} operazioni simulate (ne servono {b['min_trades']})")
+    else:
+        pf = s.get("pf")
+        if s["avg"] <= b["min_avg_net_eur"]:
+            ok = False
+            reasons.append(f"strategia: netto medio {s['avg']:+.0f} EUR su {s['n']} operazioni")
+        elif pf is not None and pf < b["min_profit_factor"]:
+            ok = False
+            reasons.append(f"strategia: profit factor {pf}")
+        else:
+            reasons.append(f"strategia: {s['n']} op., vittorie {s['win']:.0f}%, netto medio {s['avg']:+.0f} EUR"
+                           + (f", PF {pf}" if pf is not None else ""))
+    if t["n"] >= b["min_ticker_trades"]:
+        if t["avg"] <= 0:
+            ok = False
+        reasons.append(f"{sig['symbol']}: {t['n']} op., vittorie {t['win']:.0f}%, netto medio {t['avg']:+.0f} EUR")
+    else:
+        reasons.append(f"{sig['symbol']}: {t['n']} precedenti, troppo pochi per giudicare il titolo")
+    return {"verdict": "confermato" if ok else "non confermato", "why": reasons,
+            "strategy": _brief(s), "ticker": _brief(t)}
+
+
 # ---------------------------------------------------------- notifiche
 def notify(cfg, title, message, priority="default", tags=None):
     topic = cfg.get("ntfy_topic")
@@ -638,7 +794,11 @@ def fmt_signal(sig, cfg):
                    f"(max 1 settimana). Media a 20 gg ~{sig['level']} $.")
     risk = (f"Dopo l'acquisto: stop = prezzo - {p['stop_atr'] * sig['atr']:.2f} $, "
             f"obiettivo = prezzo + {p['target_atr'] * sig['atr']:.2f} $ (ATR {sig['atr']:.2f}).")
-    return (f"{head}\n{rule}\n"
+    bt = sig.get("backtest")
+    btline = ""
+    if bt:
+        btline = (f"BACKTEST: {bt['verdict'].upper()} - " + "; ".join(bt["why"]) + "\n")
+    return (f"{btline}{head}\n{rule}\n"
             f"Obiettivo ~{sig['target']} $ -> profitto stimato NETTO "
             f"{sig['est_profit_net']:+.0f} EUR su {cfg['position_eur']} EUR\n"
             f"Stop-loss ~{sig['stop']} $ (perdita {sig['est_loss_net']:+.0f} EUR)\n"
@@ -661,6 +821,16 @@ def validate_bars(bars, last_date):
     return None
 
 
+def update_stats(state):
+    state["stats"] = {n: tradestats.summarize([t for t in state["closed"] if strat_of(t) == n])
+                      for n in STRATEGIES}
+    state["stats"]["all"] = tradestats.summarize(state["closed"])
+    # risultati reali divisi per verdetto del backtest: dicono se il verdetto e' utile
+    for v in ("confermato", "non confermato"):
+        state["stats"]["bt_" + v.replace(" ", "_")] = tradestats.summarize(
+            [t for t in state["closed"] if (t.get("backtest") or {}).get("verdict") == v])
+
+
 # ---------------------------------------------------------------- main
 def run():
     cfg = load_config()
@@ -674,16 +844,17 @@ def run():
         print("[controllo] nessuna operazione da seguire.")
         return 0
     print("Scarico dati..." if not monitor else f"Controllo intraday di {len(tracked)} titoli...")
-    data = {}
-    for sym in sorted(tracked if monitor else set(UNIVERSE) | tracked):
-        data[sym] = fetch(sym)
-        time.sleep(0.15)
+    _CACHE.clear()
+    t0 = time.time()
+    data = fetch_many(tracked if monitor else set(UNIVERSE) | tracked,
+                      rng="1y" if monitor else (cfg["backtest"]["history"] if cfg["backtest"]["enabled"] else "1y"))
+    print(f"Scaricati {sum(1 for v in data.values() if v)}/{len(data)} titoli in {time.time() - t0:.0f}s")
     if sum(1 for v in data.values() if v) < (1 if monitor else 10):
         print("Dati insufficienti (rete?). Esco senza modificare nulla.")
         return 1
     quality, bench = state.get("quality", []), None
     if not monitor:
-        bench = fetch("QQQ")
+        bench = fetch("QQQ", cfg["backtest"]["history"] if cfg["backtest"]["enabled"] else "1y")
         last_date = bench[-1]["d"] if bench else datetime.now(timezone.utc).strftime("%Y-%m-%d")
         quality = []
         for sym in UNIVERSE:
@@ -731,9 +902,7 @@ def run():
 
     if monitor:
         if json.dumps(state, sort_keys=True) != before:
-            state["stats"] = {n: tradestats.summarize([t for t in state["closed"] if strat_of(t) == n])
-                              for n in STRATEGIES}
-            state["stats"]["all"] = tradestats.summarize(state["closed"])
+            update_stats(state)
             save_state(state)
             print("Controllo intraday: stato aggiornato.")
         else:
@@ -741,14 +910,28 @@ def run():
         return 0
 
     # 3) nuovi segnali, strategia per strategia
+    bt_trades = {}
+    if cfg["backtest"]["enabled"]:
+        bt_trades = run_backtest(data, cfg, bench)
+        state["backtest"] = {"date": bench[-1]["d"] if bench else None,
+                             "from": bench[210]["d"] if bench and len(bench) > 210 else None,
+                             "rules": {k: cfg["backtest"][k] for k in ("min_trades", "min_avg_net_eur",
+                                                                      "min_profit_factor", "min_ticker_trades")},
+                             **{n: _brief(tradestats.summarize(t)) for n, t in bt_trades.items()}}
+
     busy = {s["symbol"] for s in state["open"] + state["pending"]}
     uptrend = market_ok(bench)
+    gap = market_gap(bench)
+    funnels = {}
     for name in STRATEGIES:
         p = cfg[name]
         if not p["enabled"]:
+            funnels[name] = {"status": "disattivata"}
             continue
-        if p["require_market_uptrend"] and not uptrend:
-            print(f"[{LABELS[name]}] Nasdaq sotto la media a 200 giorni: nessun nuovo segnale.")
+        if p["require_market_uptrend"] and not market_ok(bench, p.get("market_tolerance_pct", 0)):
+            print(f"[{LABELS[name]}] Nasdaq oltre il {p.get('market_tolerance_pct', 0) * 100:.0f}% "
+                  f"sotto la media a 200 giorni: nessun nuovo segnale.")
+            funnels[name] = {"status": "mercato", "found": 0, "top": []}
             continue
         found, funnel = [], Counter()
         bench_closes = [b["c"] for b in bench] if bench else None
@@ -762,23 +945,31 @@ def run():
                 funnel[failed] += 1
         found.sort(key=lambda s: s["score"], reverse=True)
         for sig in found[:p["max_new_signals_per_day"]]:
+            if cfg["backtest"]["enabled"]:
+                sig["backtest"] = backtest_verdict(sig, bt_trades, cfg)
+                print(f"[{LABELS[name]}] {sig['symbol']}: backtest {sig['backtest']['verdict']}")
             state["pending"].append(sig)
             busy.add(sig["symbol"])
-            notify(cfg, f"[{LABELS[name]}] COMPRA {sig['symbol']}",
+            bt_tag = f" - backtest: {sig['backtest']['verdict']}" if sig.get("backtest") else ""
+            notify(cfg, f"[{LABELS[name]}] COMPRA {sig['symbol']}{bt_tag}",
                    fmt_signal(sig, cfg), "high", TAGS[name])
             print(f"[{LABELS[name]}] Segnale: {sig['symbol']}")
         if not found:
             top = ", ".join(f"{k} ({v})" for k, v in funnel.most_common(3))
             print(f"[{LABELS[name]}] Nessun segnale. Filtri piu' selettivi: {top}")
+        funnels[name] = {"status": "ok", "found": len(found),
+                         "top": [[k, v] for k, v in funnel.most_common(5)]}
 
     state["quality"] = quality
+    state["funnel"] = funnels         # la dashboard mostra perche' non ci sono segnali
     if bench:
         closes = [b["c"] for b in bench]
         state["market"] = {"date": bench[-1]["d"], "close": round(closes[-1], 2),
-                           "sma200": round(sma(closes, 200), 2), "ok": uptrend}
-    state["stats"] = {n: tradestats.summarize([t for t in state["closed"] if strat_of(t) == n])
-                      for n in STRATEGIES}
-    state["stats"]["all"] = tradestats.summarize(state["closed"])
+                           "sma200": round(sma(closes, 200), 2), "ok": uptrend,
+                           "gap_pct": round(gap * 100, 2) if gap is not None else None,
+                           "tolerance_pct": {n: round(cfg[n].get("market_tolerance_pct", 0) * 100, 1)
+                                             for n in STRATEGIES}}
+    update_stats(state)
 
     # parametri usati dalla dashboard per il profitto netto "se chiudi ora"
     state["config"] = {k: cfg[k] for k in (
