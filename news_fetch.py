@@ -34,7 +34,7 @@ MARKET_QUERIES = [  # notizie generali di mercato: nessun evento specifico cerca
 ]
 MARKET_FEEDS = [
     ("https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en", "Google News", True),
-    ("https://finance.yahoo.com/news/rssindex", "Yahoo Finance", False),
+    ("https://feeds.finance.yahoo.com/rss/2.0/headline?s=QQQ,SPY,DIA,%5EIXIC,%5EGSPC&region=US&lang=en-US", "Yahoo Finance", False),
 ]
 MAX_AGE_S = 7 * 86400
 OUT = os.path.join("docs", "news.json")
