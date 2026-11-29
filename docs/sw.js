@@ -1,7 +1,7 @@
 // Service worker minimo: rete per prima (così gli aggiornamenti si vedono subito),
-// cache come ripiego se sei offline. Le richieste verso altri siti (prezzi live) non sono toccate.
-const CACHE = 'segnali-v5';   // nuova versione: forza il caricamento della nuova icona
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
+// cache come ripiego se sei offline. Le richieste verso altri siti (prezzi e news live) non sono toccate.
+const CACHE = 'segnali-v6';   // nuova versione: aggiunge il Radar news
+const SHELL = ['./', 'index.html', 'news.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
                'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-64.png',
                'fluid-hero.webp', 'fluid-dark.webp'];
 self.addEventListener('install', e => {

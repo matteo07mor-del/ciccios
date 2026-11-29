@@ -1,0 +1,410 @@
+/* =====================================================================
+   Radar news - notizie live che possono muovere i titoli
+   File autonomo: crea da solo la sezione (subito dopo "Operazioni aperte")
+   e il suo stile. Per attivarlo basta, in index.html, prima di </body>:
+       <script src="news.js" defer></script>
+   Fonti: Yahoo Finance (news per titolo) e Google News (RSS), lette dal browser
+   con gli stessi proxy usati per i prezzi live. Nessuna chiave API.
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  /* ------------------------- impostazioni ------------------------- */
+  const DEFAULT_WATCH = ['NVDA', 'AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'TSLA', 'AVGO'];
+  const REFRESH_MS = 3 * 60 * 1000;      // aggiornamento automatico ogni 3 minuti
+  const MAX_AGE_H = 72;                   // notizie piu' vecchie di 3 giorni ignorate
+  const CONCURRENCY = 4;                  // richieste contemporanee
+  const K_WATCH = 'segnali-news-watch', K_HIDE = 'segnali-news-hide',
+        K_SEEN = 'segnali-news-seen', K_NOTIFY = 'segnali-news-notify', K_FILTER = 'segnali-news-filter';
+
+  /* Catalizzatori: [espressione, peso, spiegazione in italiano].
+     Peso positivo = notizia favorevole, negativo = sfavorevole. */
+  const RULES = [
+    [/\b(reinstat\w*|returns? as ceo|back as ceo|rehir\w*)\b|reintegrat\w*|torna (alla guida|ceo)|ritorno (di|del)/i, 3, 'vertice reintegrato'],
+    [/\b(beats?|tops?|surpass\w*|exceed\w*)\b.{0,40}\b(estimates?|expectations?|forecasts?|consensus)\b|sopra le (stime|attese)|batte le stime/i, 2, 'risultati sopra le stime'],
+    [/\b(raises?|lifts?|boosts?|hikes?)\b.{0,30}\b(guidance|outlook|forecast)\b|alza (le stime|la guidance)/i, 3, 'previsioni alzate'],
+    [/\bupgrad\w*\b|promoss\w*|alza il (rating|target)|price target (raised|hike)|raises? (price )?target/i, 2, 'promozione degli analisti'],
+    [/\b(buyback|share repurchase|repurchase program)\b|riacquisto di azioni/i, 2, 'riacquisto di azioni'],
+    [/\b(fda approv\w*|approval from|wins? approval|clears?)\b|approvazione/i, 2, 'approvazione ottenuta'],
+    [/\b(wins?|lands?|secures?|awarded)\b.{0,30}\b(contract|deal|order)\b|\b(partnership|strategic alliance)\b|accordo|commessa/i, 1, 'contratto o accordo'],
+    [/\b(to be acquired|takeover bid|buyout offer|agrees? to be bought)\b|offerta di acquisto|opa\b/i, 3, 'possibile acquisizione'],
+    [/\b(record (revenue|sales|profit)|all-time high)\b|ricavi record/i, 1, 'risultati record'],
+    [/\b(dividend (hike|increase)|raises? dividend)\b|aumenta il dividendo/i, 1, 'dividendo aumentato'],
+    [/\b(rebound\w*|rall(y|ies)|surg\w*|soar\w*|jumps?|skyrocket\w*)\b|rimbalz\w*|vola\b|balzo/i, 1, 'forte rialzo in corso'],
+    [/\b(resign\w*|steps? down|ousted|fired|departure of)\b|dimission\w*|lascia la guida/i, -3, 'uscita del vertice'],
+    [/\b(miss(es|ed)?)\b.{0,40}\b(estimates?|expectations?|forecasts?)\b|sotto le (stime|attese)/i, -2, 'risultati sotto le stime'],
+    [/\b(cuts?|lowers?|slashes?|withdraws?)\b.{0,30}\b(guidance|outlook|forecast)\b|taglia le (stime|previsioni)/i, -3, 'previsioni tagliate'],
+    [/\bdowngrad\w*\b|bocciat\w*|taglia il (rating|target)|price target (cut|lowered)/i, -2, 'bocciatura degli analisti'],
+    [/\b(probe|investigation|subpoena|antitrust|lawsuit|sued|fraud|sec charges?)\b|indagine|causa legale|antitrust/i, -2, 'indagine o causa legale'],
+    [/\b(recall\w*|outage|breach|hack\w*|export (ban|curbs?|restrictions?))\b|richiamo|blocco delle esportazioni/i, -2, 'problema operativo o normativo'],
+    [/\b(layoffs?|job cuts?|bankruptcy|chapter 11|going concern)\b|licenziament\w*|fallimento/i, -2, 'tagli o crisi'],
+    [/\b(plunges?|plummets?|tumbles?|sinks?|crash\w*|sell-?off|slump\w*)\b|crollo|crolla|tonfo/i, -1, 'forte ribasso in corso'],
+  ];
+
+  /* --------------------------- utilita' --------------------------- */
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const ago = t => {
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return 'adesso';
+    if (m < 60) return m + ' min fa';
+    const h = Math.round(m / 60);
+    return h < 24 ? h + ' h fa' : Math.round(h / 24) + ' g fa';
+  };
+  const norm = s => s.toLowerCase().replace(/\s+-\s+[^-]+$/, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+  function proxied(url) {
+    return [url,
+      'https://corsproxy.io/?' + encodeURIComponent(url),
+      'https://api.allorigins.win/raw?url=' + encodeURIComponent(url)];
+  }
+  let route = 0;
+  async function getText(url) {
+    const list = proxied(url);
+    for (let k = 0; k < list.length; k++) {
+      const i = (route + k) % list.length;
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
+        const r = await fetch(list[i], { cache: 'no-store', signal: ctl.signal });
+        clearTimeout(to);
+        if (!r.ok) continue;
+        const t = await r.text();
+        if (!t || t.length < 20) continue;
+        route = i;
+        return t;
+      } catch (e) { /* via successiva */ }
+    }
+    return null;
+  }
+  async function pool(items, fn) {
+    const out = new Array(items.length); let next = 0;
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
+      while (next < items.length) { const i = next++; out[i] = await fn(items[i]).catch(() => null); }
+    }));
+    return out;
+  }
+
+  function classify(title) {
+    let score = 0; const tags = [];
+    for (const [re, w, label] of RULES) if (re.test(title)) { score += w; tags.push({ label, w }); }
+    return { score, tags };
+  }
+
+  /* ----------------------------- fonti ----------------------------- */
+  async function yahooNews(sym) {
+    const t = await getText('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(sym) + '&newsCount=10&quotesCount=0');
+    if (!t) return [];
+    try {
+      return (JSON.parse(t).news || []).map(n => ({
+        title: n.title, link: n.link, source: n.publisher || 'Yahoo Finance',
+        t: (n.providerPublishTime || 0) * 1000, tickers: n.relatedTickers || [], sym
+      }));
+    } catch (e) { return []; }
+  }
+  async function googleNews(query, sym) {
+    const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=en-US&gl=US&ceid=US:en';
+    const t = await getText(url);
+    if (!t) return [];
+    try {
+      const xml = new DOMParser().parseFromString(t, 'text/xml');
+      return [...xml.querySelectorAll('item')].slice(0, 15).map(it => {
+        const title = (it.querySelector('title') || {}).textContent || '';
+        const src = (it.querySelector('source') || {}).textContent || 'Google News';
+        return { title: title.replace(/\s+-\s+[^-]+$/, ''), link: (it.querySelector('link') || {}).textContent,
+                 source: src, t: Date.parse((it.querySelector('pubDate') || {}).textContent) || 0, tickers: [], sym };
+      });
+    } catch (e) { return []; }
+  }
+  async function quote(sym) {
+    const t = await getText('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1mo&interval=1d');
+    if (!t) return null;
+    try {
+      const r = JSON.parse(t).chart.result[0], m = r.meta;
+      const closes = (r.indicators.quote[0].close || []).filter(v => v != null);
+      const highs = (r.indicators.quote[0].high || []).filter(v => v != null);
+      const p = m.regularMarketPrice, prev = m.chartPreviousClose && closes.length > 1 ? closes[closes.length - 2] : m.previousClose;
+      const hi = Math.max(...highs, p);
+      return { p, day: prev ? (p / prev - 1) * 100 : null, fromHigh: hi ? (p / hi - 1) * 100 : null };
+    } catch (e) { return null; }
+  }
+
+  /* ---------------------------- stato ---------------------------- */
+  let WATCH = [], ITEMS = [], QUOTES = {}, FILTER = load(K_FILTER, 'all'), busy = false, lastOk = null;
+
+  async function baseTickers() {
+    try {
+      const d = await (await fetch('data.json?' + Date.now())).json();
+      return [...(d.open || []), ...(d.pending || [])].map(s => s.symbol);
+    } catch (e) { return []; }
+  }
+  function buildWatch(fromApp) {
+    const hide = new Set(load(K_HIDE, []));
+    const user = load(K_WATCH, []);
+    const all = [...new Set([...fromApp, ...user, ...DEFAULT_WATCH])].filter(s => !hide.has(s) || fromApp.includes(s));
+    return all.slice(0, 20);
+  }
+
+  /* --------------------------- raccolta --------------------------- */
+  async function refresh() {
+    if (busy) return; busy = true;
+    setStatus('Aggiornamento news...', '');
+    const syms = WATCH;
+    const jobs = [
+      ...syms.map(s => () => yahooNews(s)),
+      ...syms.map(s => () => googleNews(s + ' stock when:2d', s)),
+      // radar di mercato: catalizzatori forti su qualsiasi societa'
+      () => googleNews('("reinstated as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR "buyback") stock when:1d', null),
+      () => googleNews('("cuts guidance" OR "downgraded" OR "CEO resigns" OR "antitrust probe") stock when:1d', null),
+    ];
+    const [res, quotes] = await Promise.all([pool(jobs, j => j()), pool(syms, quote)]);
+    syms.forEach((s, i) => { if (quotes[i]) QUOTES[s] = quotes[i]; });
+
+    const seen = new Map(), cutoff = Date.now() - MAX_AGE_H * 3600e3;
+    res.flat().filter(Boolean).forEach(n => {
+      if (!n.title || !n.t || n.t < cutoff) return;
+      // ticker: quello richiesto, altrimenti estratto dal titolo (es. "(NVDA)", "NASDAQ:NVDA")
+      let sym = n.sym;
+      if (!sym) {
+        const m = n.title.match(/\((?:NASDAQ|NYSE)?:?\s?([A-Z]{1,5})\)|\b(?:NASDAQ|NYSE):\s?([A-Z]{1,5})\b/);
+        sym = m ? (m[1] || m[2]) : null;
+      }
+      const key = norm(n.title);
+      const c = classify(n.title);
+      if (!n.sym && c.score === 0) return;                 // dal radar teniamo solo i catalizzatori
+      const prev = seen.get(key);
+      if (!prev || n.t > prev.t) seen.set(key, Object.assign({}, n, { sym: sym || (prev && prev.sym) || null }, c));
+    });
+    ITEMS = [...seen.values()].sort((a, b) => b.t - a.t);
+    lastOk = ITEMS.length ? new Date() : lastOk;
+    busy = false;
+    render();
+    notifyNew();
+    const n = ITEMS.length;
+    if (n) setStatus('News live aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie · ' + syms.length + ' titoli seguiti', 'on');
+    else setStatus('Fonti news non raggiungibili in questo momento: riprovo tra 3 minuti', 'off');
+  }
+
+  /* -------------------- valutazione per titolo -------------------- */
+  function verdictFor(sym, items) {
+    const fresh = items.filter(n => Date.now() - n.t < 48 * 3600e3);
+    const score = fresh.reduce((s, n) => s + n.score, 0);
+    const q = QUOTES[sym];
+    let label = 'Neutra', cls = 'neu', hint = '';
+    if (score >= 3) { label = 'Catalizzatore positivo'; cls = 'pos'; }
+    else if (score >= 1) { label = 'Leggermente positiva'; cls = 'pos'; }
+    else if (score <= -3) { label = 'Rischio elevato'; cls = 'neg'; }
+    else if (score <= -1) { label = 'Leggermente negativa'; cls = 'neg'; }
+    if (q) {
+      if (score >= 2 && q.day != null && q.day > 8) hint = 'Già salito del ' + q.day.toFixed(1) + '% oggi: rischio di inseguire il gap.';
+      else if (score >= 2 && q.fromHigh != null && q.fromHigh < -15) hint = 'Notizia positiva su un titolo ancora ' + Math.abs(q.fromHigh).toFixed(0) + '% sotto il massimo del mese: possibile rimbalzo da valutare.';
+      else if (score <= -2 && q.day != null && q.day < -5) hint = 'Notizia negativa con il titolo già in calo del ' + Math.abs(q.day).toFixed(1) + '%: meglio aspettare.';
+    }
+    return { score, label, cls, hint };
+  }
+
+  /* --------------------------- notifiche --------------------------- */
+  function notifyNew() {
+    const seenIds = new Set(load(K_SEEN, []));
+    const fresh = ITEMS.filter(n => n.sym && Math.abs(n.score) >= 2 && Date.now() - n.t < 6 * 3600e3 && !seenIds.has(norm(n.title)));
+    fresh.forEach(n => seenIds.add(norm(n.title)));
+    save(K_SEEN, [...seenIds].slice(-400));
+    if (!load(K_NOTIFY, false) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    fresh.slice(0, 3).forEach(n => {
+      try {
+        new Notification((n.score > 0 ? '▲ ' : '▼ ') + n.sym + ' · ' + n.tags.map(t => t.label).join(', '),
+                         { body: n.title, icon: 'icon-192.png', tag: norm(n.title) });
+      } catch (e) {}
+    });
+  }
+
+  /* --------------------------- interfaccia --------------------------- */
+  function setStatus(text, state) {
+    const el = $('nw-status'); if (!el) return;
+    el.innerHTML = '<span class="nw-dot ' + (state || '') + '"></span>' + esc(text);
+  }
+  function pill(n) {
+    if (!n.score) return '';
+    return '<span class="nw-pill ' + (n.score > 0 ? 'pos' : 'neg') + '">' + (n.score > 0 ? '▲ ' : '▼ ') + esc(n.tags.map(t => t.label).join(' · ')) + '</span>';
+  }
+  function row(n, showSym) {
+    return '<a class="nw-item" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' +
+      '<div class="nw-meta">' + (showSym && n.sym ? '<b>' + esc(n.sym) + '</b> · ' : '') + esc(n.source) + ' · ' + ago(n.t) + '</div>' +
+      '<div class="nw-title">' + esc(n.title) + '</div>' + pill(n) + '</a>';
+  }
+  function render() {
+    const box = $('nw-list'); if (!box) return;
+    document.querySelectorAll('#nw-seg button').forEach(b => b.classList.toggle('on', b.dataset.f === FILTER));
+    const keep = n => FILTER === 'all' ? true : FILTER === 'pos' ? n.score > 0 : n.score < 0;
+
+    // 1) radar: catalizzatori forti, ultimi 48h, su tutto il mercato
+    const radar = ITEMS.filter(n => Math.abs(n.score) >= 2 && Date.now() - n.t < 48 * 3600e3 && keep(n)).slice(0, 8);
+    $('nw-radar').innerHTML = radar.length
+      ? radar.map(n => row(n, true)).join('')
+      : '<div class="nw-empty">Nessun catalizzatore forte nelle ultime 48 ore.</div>';
+
+    // 2) titoli seguiti
+    const cards = WATCH.map(sym => {
+      const items = ITEMS.filter(n => n.sym === sym);
+      return { sym, items, v: verdictFor(sym, items) };
+    }).filter(c => c.items.some(keep))
+      .sort((a, b) => Math.abs(b.v.score) - Math.abs(a.v.score) || (b.items[0] ? b.items[0].t : 0) - (a.items[0] ? a.items[0].t : 0));
+
+    box.innerHTML = cards.length ? cards.map(c => {
+      const q = QUOTES[c.sym];
+      const qtxt = q ? '<div class="nw-q"><b>' + q.p.toFixed(2) + ' $</b>' +
+        (q.day != null ? ' <span class="' + (q.day >= 0 ? 'nw-up' : 'nw-down') + '">' + (q.day >= 0 ? '+' : '') + q.day.toFixed(2) + '% oggi</span>' : '') +
+        (q.fromHigh != null ? '<span class="s">' + q.fromHigh.toFixed(1) + '% dal massimo del mese</span>' : '') + '</div>' : '';
+      return '<div class="nw-card">' +
+        '<div class="nw-head"><div class="nw-sym"><span class="nw-tick">' + esc(c.sym) + '</span><span class="nw-v ' + c.v.cls + '">' + esc(c.v.label) + '</span>' +
+        '<button type="button" class="nw-x" data-nw-del="' + esc(c.sym) + '" title="Smetti di seguire" aria-label="Smetti di seguire ' + esc(c.sym) + '">×</button></div>' + qtxt + '</div>' +
+        (c.v.hint ? '<div class="nw-hint">' + esc(c.v.hint) + '</div>' : '') +
+        c.items.filter(keep).slice(0, 4).map(n => row(n, false)).join('') + '</div>';
+    }).join('') : '<div class="nw-card"><div class="nw-empty">' + (busy ? 'Caricamento...' : 'Nessuna notizia per questo filtro.') + '</div></div>';
+
+    $('nw-chips').innerHTML = WATCH.map(s => '<span class="nw-chip">' + esc(s) + '</span>').join('');
+    const nb = $('nw-notify');
+    if (nb) nb.textContent = load(K_NOTIFY, false) && 'Notification' in window && Notification.permission === 'granted' ? '🔔 Avvisi attivi' : '🔕 Avvisami';
+  }
+
+  function injectCss() {
+    const css = `
+    .nw-wrap{--nw-surface:#1a1522;--nw-text:#f5f3f9;--nw-mute:#a9a3b5;--nw-faint:#8e879b;--nw-line:rgba(255,255,255,.09);--nw-track:#2b2436;
+      --nw-accent:#a77bff;--nw-gold:#ffc83d;--nw-up:#30d158;--nw-down:#ff453a;--nw-up-bg:rgba(48,209,88,.14);--nw-down-bg:rgba(255,69,58,.14);
+      --nw-bo:#b18cff;--nw-bo-bg:rgba(167,123,255,.17);--nw-warn-bg:rgba(255,200,61,.16);--nw-shadow:0 0 0 1px rgba(255,255,255,.05);
+      margin-top:40px;color:var(--nw-text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;letter-spacing:-.015em}
+    :root[data-theme="light"] .nw-wrap{--nw-surface:#fff;--nw-text:#1d1d1f;--nw-mute:#6e6e73;--nw-faint:#8a8794;--nw-line:rgba(40,10,80,.09);--nw-track:#ebe7f2;
+      --nw-accent:#6f2fd6;--nw-gold:#b07a00;--nw-up:#1a9e4b;--nw-down:#e0362c;--nw-up-bg:rgba(52,199,89,.12);--nw-down-bg:rgba(255,59,48,.10);
+      --nw-bo:#6f2fd6;--nw-bo-bg:rgba(111,47,214,.11);--nw-warn-bg:rgba(242,183,5,.18);--nw-shadow:0 2px 6px rgba(40,10,80,.04),0 12px 32px rgba(40,10,80,.07)}
+    .nw-wrap *{box-sizing:border-box}
+    .nw-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 4px 12px}
+    .nw-h h2{font-family:inherit;text-transform:none;font-size:clamp(26px,4vw,34px);line-height:1.1;font-weight:700;letter-spacing:-.03em;margin:0;color:var(--nw-text)}
+    .nw-h .sub{color:var(--nw-mute);font-size:15px;margin-top:4px}
+    .nw-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .nw-seg{display:inline-flex;padding:3px;border-radius:999px;background:var(--nw-track);gap:2px}
+    .nw-seg button{border:0;background:transparent;color:var(--nw-text);font:500 13.5px inherit;font-family:inherit;padding:7px 14px;border-radius:999px;cursor:pointer}
+    .nw-seg button.on{background:var(--nw-surface);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+    .nw-btn{border:0;border-radius:999px;padding:8px 14px;font:600 13.5px inherit;font-family:inherit;cursor:pointer;background:var(--nw-track);color:var(--nw-text)}
+    .nw-btn.pri{background:var(--nw-accent);color:#fff}
+    .nw-status{font-size:13.5px;color:var(--nw-mute);margin:0 4px 14px}
+    .nw-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--nw-faint);margin-right:7px;vertical-align:1px}
+    .nw-dot.on{background:var(--nw-up);box-shadow:0 0 0 4px var(--nw-up-bg)} .nw-dot.off{background:var(--nw-down)}
+    .nw-radar{position:relative;overflow:hidden;border-radius:22px;padding:22px 24px;color:#fff;isolation:isolate;margin-bottom:14px}
+    .nw-radar::before{content:"";position:absolute;inset:0;z-index:-2;background:url(fluid-dark.webp) center/cover,linear-gradient(135deg,#4b1a8f,#14062a)}
+    .nw-radar::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(14,4,28,.78),rgba(14,4,28,.9))}
+    .nw-radar h3{margin:0 0 4px;font-size:19px;letter-spacing:-.02em;color:#fff}
+    .nw-radar .sub{font-size:13px;color:rgba(255,255,255,.75);margin-bottom:8px}
+    .nw-radar .nw-item{border-color:rgba(255,255,255,.12)}
+    .nw-radar .nw-meta{color:rgba(255,255,255,.7)} .nw-radar .nw-meta b{color:#ffc83d} .nw-radar .nw-title{color:#fff}
+    .nw-radar .nw-pill.pos{background:rgba(48,209,88,.18);color:#7dffa6} .nw-radar .nw-pill.neg{background:rgba(255,69,58,.2);color:#ff8a80}
+    .nw-empty{color:var(--nw-mute);padding:16px 0;text-align:center;font-size:15px} .nw-radar .nw-empty{color:rgba(255,255,255,.75)}
+    .nw-grid{display:grid;gap:14px}
+    @media(min-width:860px){.nw-grid{grid-template-columns:1fr 1fr}}
+    .nw-card{background:var(--nw-surface);color:var(--nw-text);border-radius:22px;box-shadow:var(--nw-shadow);padding:20px 22px}
+    .nw-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px}
+    .nw-sym{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .nw-tick{font-size:22px;font-weight:700;letter-spacing:-.03em}
+    .nw-q{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+    .nw-q .s{display:block;font-size:12.5px;color:var(--nw-mute)}
+    .nw-up{color:var(--nw-up)} .nw-down{color:var(--nw-down)}
+    .nw-v{display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--nw-track);color:var(--nw-mute)}
+    .nw-v.pos{background:var(--nw-up-bg);color:var(--nw-up)} .nw-v.neg{background:var(--nw-down-bg);color:var(--nw-down)}
+    .nw-x{border:0;background:none;color:var(--nw-faint);font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+    .nw-x:hover{color:var(--nw-down)}
+    .nw-hint{margin:6px 0 4px;padding:9px 12px;border-radius:10px;background:var(--nw-warn-bg);color:var(--nw-text);font-size:13.5px;font-weight:500}
+    .nw-item{display:block;padding:11px 0;border-top:1px solid var(--nw-line);text-decoration:none;color:inherit}
+    .nw-item:hover .nw-title{text-decoration:underline}
+    .nw-meta{font-size:12px;color:var(--nw-mute)} .nw-meta b{color:var(--nw-gold)}
+    .nw-title{font-size:14.5px;font-weight:500;line-height:1.35;margin-top:2px;color:var(--nw-text)}
+    .nw-pill{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px}
+    .nw-pill.pos{background:var(--nw-up-bg);color:var(--nw-up)} .nw-pill.neg{background:var(--nw-down-bg);color:var(--nw-down)}
+    .nw-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 4px 14px;font-size:13.5px;color:var(--nw-mute)}
+    .nw-add input{width:110px;padding:8px 12px;border-radius:999px;border:1px solid var(--nw-line);background:var(--nw-surface);color:var(--nw-text);font:600 13.5px inherit;font-family:inherit;text-transform:uppercase;outline:none}
+    .nw-add input:focus{border-color:var(--nw-accent)}
+    .nw-chips{display:flex;gap:6px;flex-wrap:wrap}
+    .nw-chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--nw-bo-bg);color:var(--nw-bo)}
+    .nw-note{font-size:12px;line-height:1.5;color:var(--nw-faint);margin:12px 4px 0}
+    `;
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  }
+
+  function injectSection() {
+    const sec = document.createElement('section');
+    sec.className = 'nw-wrap'; sec.id = 'news';
+    sec.innerHTML = `
+      <div class="nw-h">
+        <div><h2>Radar news.</h2><div class="sub">Notizie live che possono muovere i titoli: catalizzatori positivi e rischi.</div></div>
+        <div class="nw-tools">
+          <div class="nw-seg" id="nw-seg">
+            <button type="button" data-f="all">Tutte</button><button type="button" data-f="pos">Positive</button><button type="button" data-f="neg">Negative</button>
+          </div>
+          <button type="button" class="nw-btn" id="nw-notify">🔕 Avvisami</button>
+          <button type="button" class="nw-btn pri" id="nw-refresh">Aggiorna news</button>
+        </div>
+      </div>
+      <div class="nw-status" id="nw-status"><span class="nw-dot"></span>News live: in attesa</div>
+      <div class="nw-radar"><h3>Catalizzatori sul mercato</h3><div class="sub">Notizie forti delle ultime 48 ore, su qualsiasi società (es. CEO reintegrato, previsioni alzate, bocciature).</div><div id="nw-radar"></div></div>
+      <div class="nw-add">
+        <span>Titoli seguiti:</span><div class="nw-chips" id="nw-chips"></div>
+        <input id="nw-input" maxlength="6" placeholder="Ticker" aria-label="Aggiungi ticker">
+        <button type="button" class="nw-btn" id="nw-addbtn">+ Segui</button>
+      </div>
+      <div class="nw-grid" id="nw-list"></div>
+      <p class="nw-note">La valutazione si basa su parole chiave nei titoli delle notizie e non fa parte dei segnali né del backtest:
+      è un aiuto per accorgersi in tempo di eventi come il ritorno di un CEO. Le notizie sono in inglese, con qualche minuto di ritardo;
+      gli avvisi funzionano mentre l'app è aperta.</p>`;
+    const open = document.getElementById('open');
+    const anchor = open && open.closest('section');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling);
+    else (document.querySelector('main') || document.body).appendChild(sec);
+  }
+
+  function bind() {
+    $('nw-refresh').addEventListener('click', refresh);
+    $('nw-seg').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      FILTER = b.dataset.f; save(K_FILTER, FILTER); render();
+    });
+    const add = () => {
+      const s = $('nw-input').value.trim().toUpperCase().replace(/[^A-Z.\-]/g, '');
+      if (!s) return;
+      save(K_WATCH, [...new Set([s, ...load(K_WATCH, [])])]);
+      save(K_HIDE, load(K_HIDE, []).filter(x => x !== s));
+      $('nw-input').value = '';
+      if (!WATCH.includes(s)) WATCH = [s, ...WATCH].slice(0, 20);
+      refresh();
+    };
+    $('nw-addbtn').addEventListener('click', add);
+    $('nw-input').addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+    $('nw-list').addEventListener('click', e => {
+      const b = e.target.closest('[data-nw-del]'); if (!b) return;
+      const s = b.dataset.nwDel;
+      save(K_HIDE, [...new Set([...load(K_HIDE, []), s])]);
+      save(K_WATCH, load(K_WATCH, []).filter(x => x !== s));
+      WATCH = WATCH.filter(x => x !== s); render();
+    });
+    $('nw-notify').addEventListener('click', async () => {
+      if (!('Notification' in window)) { alert('Questo browser non supporta gli avvisi.'); return; }
+      if (load(K_NOTIFY, false) && Notification.permission === 'granted') { save(K_NOTIFY, false); render(); return; }
+      const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      save(K_NOTIFY, p === 'granted'); render();
+      if (p !== 'granted') alert('Avvisi non autorizzati: puoi abilitarli dalle impostazioni del browser.');
+    });
+    setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (!lastOk || Date.now() - lastOk > REFRESH_MS)) refresh();
+    });
+    setInterval(() => { if (ITEMS.length) render(); }, 60000);   // aggiorna "x min fa"
+  }
+
+  async function init() {
+    injectCss(); injectSection(); bind();
+    WATCH = buildWatch(await baseTickers());
+    render(); refresh();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+  // per i test
+  window.__radarNews = { classify, verdictFor: (s, i) => verdictFor(s, i) };
+})();
