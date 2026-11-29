@@ -141,25 +141,46 @@
     const t = await getText('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(sym) + '&newsCount=20&quotesCount=0');
     if (!t) return [];
     try {
-      return (JSON.parse(t).news || []).map(n => ({
-        title: n.title, link: n.link, source: n.publisher || 'Yahoo Finance',
-        t: (n.providerPublishTime || 0) * 1000, tickers: n.relatedTickers || [], sym
-      }));
+      return (JSON.parse(t).news || []).map(n => {
+        const res = ((n.thumbnail || {}).resolutions || []).filter(r => r.url);
+        const img = res.length ? (res.find(r => r.width >= 300 && r.width <= 800) || res[0]).url : null;
+        return { title: n.title, link: n.link, source: n.publisher || 'Yahoo Finance', img,
+                 t: (n.providerPublishTime || 0) * 1000, tickers: n.relatedTickers || [], sym };
+      });
     } catch (e) { return []; }
+  }
+  // testo semplice da HTML (riassunti dei feed RSS)
+  function plain(html) {
+    if (!html) return '';
+    const d = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
+    return (d.body.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+  function rssParse(t, sym, defSource, strip) {
+    const xml = new DOMParser().parseFromString(t, 'text/xml');
+    return [...xml.querySelectorAll('item')].slice(0, 40).map(it => {
+      let title = ((it.querySelector('title') || {}).textContent || '').trim();
+      if (strip) title = title.replace(/\s+-\s+[^-]+$/, '');
+      const src = (it.querySelector('source') || {}).textContent || defSource;
+      let summary = plain((it.querySelector('description') || {}).textContent || '');
+      // Google News ripete il titolo nel riassunto: in quel caso non serve
+      if (summary && norm(summary).indexOf(norm(title).slice(0, 40)) === 0) summary = '';
+      const media = it.getElementsByTagName('media:content')[0] || it.getElementsByTagName('enclosure')[0];
+      const img = media && /^https?:/.test(media.getAttribute('url') || '') ? media.getAttribute('url') : null;
+      return { title, link: ((it.querySelector('link') || {}).textContent || '').trim(), source: src,
+               summary: summary.slice(0, 320), img,
+               t: Date.parse((it.querySelector('pubDate') || {}).textContent) || 0, tickers: [], sym };
+    });
   }
   async function googleNews(query, sym) {
     const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=en-US&gl=US&ceid=US:en';
     const t = await getText(url);
     if (!t) return [];
-    try {
-      const xml = new DOMParser().parseFromString(t, 'text/xml');
-      return [...xml.querySelectorAll('item')].slice(0, 40).map(it => {
-        const title = (it.querySelector('title') || {}).textContent || '';
-        const src = (it.querySelector('source') || {}).textContent || 'Google News';
-        return { title: title.replace(/\s+-\s+[^-]+$/, ''), link: (it.querySelector('link') || {}).textContent,
-                 source: src, t: Date.parse((it.querySelector('pubDate') || {}).textContent) || 0, tickers: [], sym };
-      });
-    } catch (e) { return []; }
+    try { return rssParse(t, sym, 'Google News', true); } catch (e) { return []; }
+  }
+  async function rssFeed(url, defSource) {
+    const t = await getText(url);
+    if (!t) return [];
+    try { return rssParse(t, null, defSource, false); } catch (e) { return []; }
   }
   async function quote(sym) {
     const t = await getText('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1mo&interval=1d');
@@ -224,11 +245,14 @@
       archiveNews,
       ...syms.map(s => () => yahooNews(s)),
       ...syms.map(s => () => googleNews(q(s) + ' when:7d', s)),
-      ...syms.map(s => () => googleNews(q(s) + ' (CEO OR guidance OR launch OR unveils OR upgrade OR downgrade) when:7d', s)),
+      ...syms.map(s => () => googleNews(q(s) + ' stock when:7d', s)),
       // radar di mercato: catalizzatori forti su qualsiasi societa'
-      () => googleNews('(reinstates OR reinstated OR "returns as CEO" OR "back as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR buyback) stock when:7d', null),
-      () => googleNews('("cuts guidance" OR "downgraded" OR "CEO resigns" OR "antitrust probe") stock when:7d', null),
-      () => googleNews('("launches" OR "unveils" OR "product launch" OR "new chip" OR "new model") stock NASDAQ OR NYSE when:7d', null),
+      // giornale di mercato: notizie generali, nessun evento specifico cercato apposta
+      () => rssFeed('https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en', 'Google News'),
+      () => rssFeed('https://finance.yahoo.com/news/rssindex', 'Yahoo Finance'),
+      () => googleNews('(Nasdaq OR "Wall Street" OR "S&P 500" OR "stock market") when:2d', null),
+      () => googleNews('(earnings OR guidance OR analyst OR outlook) stocks when:7d', null),
+      () => googleNews('(merger OR acquisition OR launch OR unveils OR deal OR lawsuit) stock when:7d', null),
     ];
     const [res, quotes] = await Promise.all([pool(jobs, j => j()), pool(syms, quote)]);
     syms.forEach((s, i) => { if (quotes[i]) QUOTES[s] = quotes[i]; });
@@ -240,9 +264,13 @@
       let sym = n.sym || symFromTitle(n.title);
       const key = norm(n.title);
       const c = classify(n.title);
-      if (!n.sym && !(sym && WATCH.includes(sym)) && c.score === 0) return;                 // dal radar teniamo solo i catalizzatori
       const prev = seen.get(key);
-      if (!prev || n.t > prev.t) seen.set(key, Object.assign({}, n, { sym: sym || (prev && prev.sym) || null }, c));
+      if (!prev || n.t > prev.t || (!prev.img && n.img) || (!prev.summary && n.summary))
+        seen.set(key, Object.assign({}, prev || {}, n, {
+          sym: sym || (prev && prev.sym) || null,
+          img: n.img || (prev && prev.img) || null,
+          summary: n.summary || (prev && prev.summary) || '',
+          t: Math.max(n.t, prev ? prev.t : 0) }, c));
     });
     ITEMS = [...seen.values()].sort((a, b) => b.t - a.t);
     lastOk = ITEMS.length ? new Date() : lastOk;
@@ -288,7 +316,7 @@
     if (!load(K_NOTIFY, false) || !('Notification' in window) || Notification.permission !== 'granted') return;
     fresh.slice(0, 3).forEach(n => {
       try {
-        new Notification((n.score > 0 ? '▲ ' : '▼ ') + n.sym + ' · ' + n.tags.map(t => t.label).join(', '),
+        new Notification((n.score > 0 ? '▲ ' : '▼ ') + n.sym + ' · notizia ' + (n.score > 0 ? 'positiva' : 'negativa'),
                          { body: n.title, icon: 'icon-192.png', tag: norm(n.title) });
       } catch (e) {}
     });
@@ -299,10 +327,24 @@
     const el = $('nw-status'); if (!el) return;
     el.innerHTML = '<span class="nw-dot ' + (state || '') + '"></span>' + esc(text);
   }
+  // unico indicatore mostrato: impatto probabile sulla borsa (i calcoli restano dietro le quinte)
   function pill(n) {
     if (!n.score) return '';
-    return '<span class="nw-pill ' + (n.launch ? 'new' : n.score > 0 ? 'pos' : 'neg') + '">' + (n.launch ? '🚀 ' : n.score > 0 ? '▲ ' : '▼ ') + esc(n.tags.map(t => t.label).join(' · ')) + '</span>';
+    return n.score > 0 ? '<span class="nw-pill pos">▲ Positiva</span>' : '<span class="nw-pill neg">▼ Negativa</span>';
   }
+  const hm = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  function byline(n) {
+    return '<div class="np-by">' + (n.sym ? '<b>' + esc(n.sym) + '</b> · ' : '') + esc(n.source) + ' · ' + hm(n.t) + ' · ' + ago(n.t) + '</div>';
+  }
+  function article(n, kind) {
+    const img = n.img && (kind === 'lead' || kind === 'std') ? '<div class="np-img" style="background-image:url(\'' + esc(n.img).replace(/'/g, '%27') + '\')"></div>' : '';
+    return '<article class="np-art ' + kind + '"><a href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' + img +
+      '<div class="np-kick">' + pill(n) + '</div>' +
+      '<h3 class="np-hl">' + esc(n.title) + '</h3>' +
+      (n.summary && kind !== 'brief' ? '<p class="np-sum">' + esc(n.summary) + '</p>' : '') +
+      byline(n) + '</a></article>';
+  }
+  let SHOWN = 40;
   function row(n, showSym) {
     return '<a class="nw-item" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' +
       '<div class="nw-meta">' + (showSym && n.sym ? '<b>' + esc(n.sym) + '</b> · ' : '') + esc(n.source) + ' · ' + ago(n.t) + '</div>' +
@@ -313,16 +355,38 @@
     document.querySelectorAll('#nw-seg button').forEach(b => b.classList.toggle('on', b.dataset.f === FILTER));
     document.querySelectorAll('#nw-per button').forEach(b => b.classList.toggle('on', b.dataset.p === String(load(K_PERIOD, '7'))));
     const inP = n => Date.now() - n.t < periodH() * 3600e3;
-    const keep = n => inP(n) && (FILTER === 'all' ? true : FILTER === 'pos' ? n.score > 0 : FILTER === 'neg' ? n.score < 0 : n.launch);
+    if (FILTER === 'launch') FILTER = 'all';
+    const keep = n => inP(n) && (FILTER === 'all' ? true : FILTER === 'pos' ? n.score > 0 : n.score < 0);
 
-    // 1) radar: catalizzatori forti nel periodo scelto, su tutto il mercato, divisi per giorno
-    const radar = ITEMS.filter(n => (Math.abs(n.score) >= 2 || n.launch) && keep(n)).slice(0, 25);
-    let lastDay = '';
-    $('nw-radar').innerHTML = radar.length
-      ? radar.map(n => { const d = dayLabel(n.t); const h = d !== lastDay ? '<div class="nw-day">' + d + '</div>' : ''; lastDay = d; return h + row(n, true); }).join('')
-      : '<div class="nw-empty">' + (SOURCES_OK ? 'Nessun catalizzatore forte ' + periodText() + '.'
-          : 'Non riesco a leggere le notizie in questo momento: non significa che non ci siano catalizzatori. Riprovo tra 3 minuti.') + '</div>';
-    $('nw-radar-sub').textContent = 'Notizie forti ' + periodText() + ', su qualsiasi società: CEO, previsioni, analisti, lanci di nuovi prodotti.';
+    // 1) giornale: prima pagina + notizie divise per giorno
+    const now = new Date();
+    $('np-date').textContent = now.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    $('np-ed').textContent = 'Edizione delle ' + hm(now) + ' · ' + periodText().replace(/^nelle |^negli /, '');
+    const all = ITEMS.filter(keep);
+    if (!all.length) {
+      $('np-front').innerHTML = '';
+      $('nw-radar').innerHTML = '<div class="nw-empty">' + (busy ? 'Caricamento delle notizie...' : SOURCES_OK ? 'Nessuna notizia ' + periodText() + ' per questo filtro.'
+        : 'Non riesco a leggere le notizie in questo momento. Riprovo tra 3 minuti.') + '</div>';
+      $('np-more').hidden = true;
+    } else {
+      // apertura: la notizia piu' rilevante delle ultime 24 ore (con immagine se possibile), poi le piu' recenti
+      const day = all.filter(n => Date.now() - n.t < 24 * 3600e3);
+      const pool_ = day.length ? day : all;
+      const rank = n => Math.abs(n.score) * 2 + (n.img ? 1 : 0) + (n.summary ? 0.5 : 0) + (n.sym && WATCH.includes(n.sym) ? 1 : 0);
+      const lead = [...pool_].sort((a, b) => rank(b) - rank(a) || b.t - a.t)[0];
+      const side = pool_.filter(n => n !== lead).sort((a, b) => rank(b) - rank(a) || b.t - a.t).slice(0, 3);
+      $('np-front').innerHTML = '<div class="np-lead">' + article(lead, 'lead') + '</div>' +
+        '<div class="np-side">' + side.map(n => article(n, 'side')).join('') + '</div>';
+      const used = new Set([lead, ...side]);
+      const rest = all.filter(n => !used.has(n));
+      const list = rest.slice(0, SHOWN);
+      const groups = [];
+      list.forEach(n => { const d = dayLabel(n.t); if (!groups.length || groups[groups.length - 1].d !== d) groups.push({ d, items: [] }); groups[groups.length - 1].items.push(n); });
+      $('nw-radar').innerHTML = groups.map(g => '<div class="np-sec"><h4 class="np-sech"><span>' + g.d + '</span></h4><div class="np-cols">' +
+        g.items.map(n => article(n, n.img || n.summary ? 'std' : 'brief')).join('') + '</div></div>').join('');
+      $('np-more').hidden = rest.length <= SHOWN;
+      $('np-more').textContent = 'Mostra altre notizie (' + (rest.length - SHOWN) + ')';
+    }
 
     // 2) titoli seguiti
     const cards = WATCH.map(sym => {
@@ -340,7 +404,7 @@
         '<div class="nw-head"><div class="nw-sym"><span class="nw-tick">' + esc(c.sym) + '</span><span class="nw-v ' + c.v.cls + '">' + esc(c.v.label) + '</span>' +
         '<button type="button" class="nw-x" data-nw-del="' + esc(c.sym) + '" title="Smetti di seguire" aria-label="Smetti di seguire ' + esc(c.sym) + '">×</button></div>' + qtxt + '</div>' +
         (c.v.hint ? '<div class="nw-hint">' + esc(c.v.hint) + '</div>' : '') +
-        c.items.filter(keep).slice(0, 6).map(n => row(n, false)).join('') + '</div>';
+        c.items.filter(keep).slice(0, 5).map(n => row(n, false)).join('') + '</div>';
     }).join('') : '<div class="nw-card"><div class="nw-empty">' + (busy ? 'Caricamento...' : 'Nessuna notizia per questo filtro.') + '</div></div>';
 
     $('nw-chips').innerHTML = WATCH.map(s => '<span class="nw-chip">' + esc(s) + '</span>').join('');
@@ -414,6 +478,43 @@
     .nw-add input:focus{border-color:var(--nw-accent)}
     .nw-chips{display:flex;gap:6px;flex-wrap:wrap}
     .nw-chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--nw-bo-bg);color:var(--nw-bo)}
+    .np{--np-paper:#15111c;--np-ink:#f3efe6;--np-mute:#b3aba0;--np-rule:rgba(243,239,230,.18);
+      background:var(--np-paper);color:var(--np-ink);border-radius:22px;padding:22px 26px 26px;box-shadow:var(--nw-shadow);
+      font-family:Georgia,"Iowan Old Style","Times New Roman",serif}
+    :root[data-theme="light"] .np{--np-paper:#fbf8f1;--np-ink:#1b1a17;--np-mute:#5f5a52;--np-rule:rgba(27,26,23,.2)}
+    .np a{color:inherit;text-decoration:none;display:block}
+    .np a:hover .np-hl{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+    .np-mast{text-align:center;border-bottom:3px double var(--np-rule);padding-bottom:12px;margin-bottom:18px}
+    .np-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font:600 11.5px/1.4 -apple-system,"Segoe UI",Inter,sans-serif;
+      text-transform:uppercase;letter-spacing:.08em;color:var(--np-mute);border-bottom:1px solid var(--np-rule);padding-bottom:8px}
+    .np-name{font-size:clamp(30px,6vw,52px);font-weight:700;letter-spacing:-.01em;line-height:1.05;margin:12px 0 6px;
+      font-family:"Old English Text MT","UnifrakturMaguntia",Georgia,serif}
+    .np-tag{font-style:italic;font-size:13.5px;color:var(--np-mute)}
+    .np-front{display:grid;gap:22px;border-bottom:1px solid var(--np-rule);padding-bottom:20px;margin-bottom:6px}
+    @media(min-width:860px){.np-front{grid-template-columns:1.7fr 1fr}.np-side{border-left:1px solid var(--np-rule);padding-left:22px}}
+    .np-side .np-art+.np-art{border-top:1px solid var(--np-rule);padding-top:14px;margin-top:14px}
+    .np-art{break-inside:avoid;margin:0}
+    .np-img{width:100%;aspect-ratio:16/9;background:#2b2436 center/cover no-repeat;border-radius:6px;margin-bottom:10px;filter:saturate(.9)}
+    .np-kick{min-height:2px}
+    .np-kick .nw-pill{margin:0 0 6px;font-family:-apple-system,"Segoe UI",Inter,sans-serif}
+    .np-hl{margin:0;font-weight:700;line-height:1.18;letter-spacing:-.005em;font-size:19px}
+    .np-art.lead .np-hl{font-size:clamp(26px,3.6vw,38px);line-height:1.1}
+    .np-art.side .np-hl{font-size:18px}
+    .np-art.brief .np-hl{font-size:16.5px;font-weight:600}
+    .np-sum{margin:8px 0 0;font-size:15px;line-height:1.5;color:var(--np-ink);opacity:.86}
+    .np-art.lead .np-sum{font-size:17px}
+    .np-by{margin-top:8px;font:500 12px/1.4 -apple-system,"Segoe UI",Inter,sans-serif;color:var(--np-mute)}
+    .np-by b{color:var(--nw-gold)}
+    .np-sec{margin-top:18px}
+    .np-sech{display:flex;align-items:center;gap:12px;margin:0 0 14px;font:700 12px/1 -apple-system,"Segoe UI",Inter,sans-serif;
+      text-transform:uppercase;letter-spacing:.12em;color:var(--np-mute)}
+    .np-sech::before,.np-sech::after{content:"";flex:1;height:1px;background:var(--np-rule)}
+    .np-cols{column-gap:26px;column-rule:1px solid var(--np-rule)}
+    @media(min-width:640px){.np-cols{columns:2}} @media(min-width:960px){.np-cols{columns:3}}
+    .np-cols .np-art{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--np-rule);display:inline-block;width:100%}
+    .np .nw-empty{color:var(--np-mute);font-family:-apple-system,"Segoe UI",Inter,sans-serif}
+    .np-morebtn{display:block;margin:16px auto 0}
+    .np-yours{margin:28px 4px 0;font-size:22px;letter-spacing:-.02em}
     .nw-note{font-size:12px;line-height:1.5;color:var(--nw-faint);margin:12px 4px 0}
     `;
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -424,10 +525,10 @@
     sec.className = 'nw-wrap'; sec.id = 'news';
     sec.innerHTML = `
       <div class="nw-h">
-        <div><h2>Radar news.</h2><div class="sub">Notizie live che possono muovere i titoli: catalizzatori positivi e rischi.</div></div>
+        <div><h2>News.</h2><div class="sub">Le notizie di mercato, live, come su un giornale.</div></div>
         <div class="nw-tools">
           <div class="nw-seg" id="nw-seg">
-            <button type="button" data-f="all">Tutte</button><button type="button" data-f="pos">Positive</button><button type="button" data-f="neg">Negative</button><button type="button" data-f="launch">🚀 Lanci</button>
+            <button type="button" data-f="all">Tutte</button><button type="button" data-f="pos">Positive</button><button type="button" data-f="neg">Negative</button>
           </div>
           <div class="nw-seg" id="nw-per">
             <button type="button" data-p="1">24 h</button><button type="button" data-p="2">48 h</button><button type="button" data-p="7">7 giorni</button>
@@ -437,16 +538,25 @@
         </div>
       </div>
       <div class="nw-status" id="nw-status"><span class="nw-dot"></span>News live: in attesa</div>
-      <div class="nw-radar"><h3>Catalizzatori sul mercato</h3><div class="sub" id="nw-radar-sub"></div><div id="nw-radar"></div></div>
+      <div class="np">
+        <header class="np-mast">
+          <div class="np-top"><span id="np-date"></span><span id="np-ed"></span></div>
+          <div class="np-name">Il Corriere dei Segnali</div>
+          <div class="np-tag">Mercati · Nasdaq · Wall Street — notizie live da Yahoo Finance e Google News</div>
+        </header>
+        <div class="np-front" id="np-front"></div>
+        <div id="nw-radar"></div>
+        <button type="button" class="nw-btn np-morebtn" id="np-more" hidden>Mostra altre notizie</button>
+      </div>
+      <h3 class="np-yours">I tuoi titoli</h3>
       <div class="nw-add">
         <span>Titoli seguiti:</span><div class="nw-chips" id="nw-chips"></div>
         <input id="nw-input" maxlength="6" placeholder="Ticker" aria-label="Aggiungi ticker">
         <button type="button" class="nw-btn" id="nw-addbtn">+ Segui</button>
       </div>
       <div class="nw-grid" id="nw-list"></div>
-      <p class="nw-note">La valutazione si basa su parole chiave nei titoli delle notizie e non fa parte dei segnali né del backtest:
-      è un aiuto per accorgersi in tempo di eventi come il ritorno di un CEO o il lancio di un nuovo prodotto. Le notizie sono in inglese, con qualche minuto di ritardo;
-      gli avvisi funzionano mentre l'app è aperta.</p>`;
+      <p class="nw-note">▲ Positiva / ▼ Negativa indicano solo l'impatto probabile sulla borsa, stimato dalle parole del titolo: la valutazione è tua.
+      Non fa parte dei segnali né del backtest. Le notizie sono in lingua originale (inglese), con qualche minuto di ritardo; gli avvisi funzionano mentre l'app è aperta.</p>`;
     const first = document.querySelector('main > section');
     if (first && first.parentNode) first.parentNode.insertBefore(sec, first);
     else (document.querySelector('main') || document.body).appendChild(sec);
@@ -454,6 +564,7 @@
 
   function bind() {
     $('nw-refresh').addEventListener('click', refresh);
+    $('np-more').addEventListener('click', () => { SHOWN += 40; render(); });
     $('nw-per').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       save(K_PERIOD, b.dataset.p); render();
