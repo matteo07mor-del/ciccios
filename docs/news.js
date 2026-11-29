@@ -1,7 +1,7 @@
 /* =====================================================================
    Radar news - notizie live che possono muovere i titoli
-   File autonomo: crea da solo la sezione (subito dopo "Operazioni aperte")
-   e il suo stile. Per attivarlo basta, in index.html, prima di </body>:
+   File autonomo: aggiunge la scheda "News" accanto a Tutte / Breakout / Rimbalzo
+   e crea da solo la sua sezione e il suo stile. Per attivarlo basta, in index.html, prima di </body>:
        <script src="news.js" defer></script>
    Fonti: Yahoo Finance (news per titolo) e Google News (RSS), lette dal browser
    con gli stessi proxy usati per i prezzi live. Nessuna chiave API.
@@ -15,7 +15,7 @@
   const MAX_AGE_H = 72;                   // notizie piu' vecchie di 3 giorni ignorate
   const CONCURRENCY = 4;                  // richieste contemporanee
   const K_WATCH = 'segnali-news-watch', K_HIDE = 'segnali-news-hide',
-        K_SEEN = 'segnali-news-seen', K_NOTIFY = 'segnali-news-notify', K_FILTER = 'segnali-news-filter';
+        K_SEEN = 'segnali-news-seen', K_NOTIFY = 'segnali-news-notify', K_FILTER = 'segnali-news-filter', K_MODE = 'segnali-news-mode';
 
   /* Catalizzatori: [espressione, peso, spiegazione in italiano].
      Peso positivo = notizia favorevole, negativo = sfavorevole. */
@@ -181,6 +181,7 @@
     busy = false;
     render();
     notifyNew();
+    if (document.body.classList.contains('nw-mode')) markSeen(); else updateBadge();
     const n = ITEMS.length;
     if (n) setStatus('News live aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie · ' + syms.length + ' titoli seguiti', 'on');
     else setStatus('Fonti news non raggiungibili in questo momento: riprovo tra 3 minuti', 'off');
@@ -278,6 +279,13 @@
       --nw-accent:#6f2fd6;--nw-gold:#b07a00;--nw-up:#1a9e4b;--nw-down:#e0362c;--nw-up-bg:rgba(52,199,89,.12);--nw-down-bg:rgba(255,59,48,.10);
       --nw-bo:#6f2fd6;--nw-bo-bg:rgba(111,47,214,.11);--nw-warn-bg:rgba(242,183,5,.18);--nw-shadow:0 2px 6px rgba(40,10,80,.04),0 12px 32px rgba(40,10,80,.07)}
     .nw-wrap *{box-sizing:border-box}
+    body:not(.nw-mode) #news{display:none}
+    body.nw-mode main > section:not(#news){display:none !important}
+    body.nw-mode #news{margin-top:18px}
+    body.nw-mode #news .nw-h h2, body.nw-mode #news .nw-h .sub{display:none}
+    .seg button[data-f="news"].on{background:linear-gradient(135deg,#a77bff,#ffc83d);color:#2a0f4f}
+    .nw-badge{display:inline-block;min-width:17px;height:17px;padding:0 5px;margin-left:6px;border-radius:999px;background:#ff453a;color:#fff;font-size:11px;font-weight:700;line-height:17px;vertical-align:1px}
+    @media(max-width:520px){.seg button{padding:8px 13px}}
     .nw-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 4px 12px}
     .nw-h h2{font-family:inherit;text-transform:none;font-size:clamp(26px,4vw,34px);line-height:1.1;font-weight:700;letter-spacing:-.03em;margin:0;color:var(--nw-text)}
     .nw-h .sub{color:var(--nw-mute);font-size:15px;margin-top:4px}
@@ -354,9 +362,8 @@
       <p class="nw-note">La valutazione si basa su parole chiave nei titoli delle notizie e non fa parte dei segnali né del backtest:
       è un aiuto per accorgersi in tempo di eventi come il ritorno di un CEO. Le notizie sono in inglese, con qualche minuto di ritardo;
       gli avvisi funzionano mentre l'app è aperta.</p>`;
-    const open = document.getElementById('open');
-    const anchor = open && open.closest('section');
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling);
+    const first = document.querySelector('main > section');
+    if (first && first.parentNode) first.parentNode.insertBefore(sec, first);
     else (document.querySelector('main') || document.body).appendChild(sec);
   }
 
@@ -398,8 +405,67 @@
     setInterval(() => { if (ITEMS.length) render(); }, 60000);   // aggiorna "x min fa"
   }
 
+  /* ------------------ scheda "News" nel selettore ------------------ */
+  const NEWS_INFO = 'Notizie live su tutto il mercato e sui titoli che segui: catalizzatori positivi e rischi.';
+  let TAB = null, stratText = '';
+  function setMode(on) {
+    document.body.classList.toggle('nw-mode', on);
+    save(K_MODE, on);
+    const tabs = document.getElementById('tabs');
+    if (tabs) tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', on ? b === TAB : b.classList.contains('on') && b !== TAB));
+    const info = document.getElementById('stratinfo');
+    if (info) {
+      if (on) { if (info.textContent !== NEWS_INFO) stratText = info.textContent; info.textContent = NEWS_INFO; }
+      else if (info.textContent === NEWS_INFO) info.textContent = stratText;
+    }
+    if (on) { markSeen(); if (!lastOk || Date.now() - lastOk > 60000) refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  }
+  // contatore delle notizie forti non ancora viste nella scheda
+  const K_TABSEEN = 'segnali-news-tabseen';
+  function strongCount() {
+    const since = load(K_TABSEEN, 0);
+    return ITEMS.filter(n => Math.abs(n.score) >= 2 && n.t > since && Date.now() - n.t < 48 * 3600e3).length;
+  }
+  function markSeen() { save(K_TABSEEN, Date.now()); updateBadge(); }
+  function updateBadge() {
+    if (!TAB) return;
+    const n = document.body.classList.contains('nw-mode') ? 0 : strongCount();
+    TAB.innerHTML = 'News' + (n ? '<span class="nw-badge">' + (n > 9 ? '9+' : n) + '</span>' : '');
+  }
+  function addTab() {
+    const tabs = document.getElementById('tabs');
+    if (!tabs) return false;
+    TAB = document.createElement('button');
+    TAB.type = 'button'; TAB.dataset.f = 'news'; TAB.textContent = 'News';
+    tabs.appendChild(TAB);
+    // il clic su "News" non deve arrivare al selettore delle strategie
+    TAB.addEventListener('click', e => { e.stopPropagation(); setMode(true); });
+    // clic su Tutte / Breakout / Rimbalzo: esce dalla modalita' News (il resto lo fa l'app)
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (b && b !== TAB && document.body.classList.contains('nw-mode')) {
+        document.body.classList.remove('nw-mode'); save(K_MODE, false);
+        const info = document.getElementById('stratinfo');
+        if (info && info.textContent === NEWS_INFO) info.textContent = stratText;
+        updateBadge();
+      }
+    }, true);
+    // se l'app ridisegna il selettore mentre siamo in News, rimetti la scheda attiva
+    new MutationObserver(() => {
+      if (!document.body.classList.contains('nw-mode')) return;
+      if (!TAB.classList.contains('on')) TAB.classList.add('on');
+      tabs.querySelectorAll('button').forEach(b => { if (b !== TAB && b.classList.contains('on')) b.classList.remove('on'); });
+      const info = document.getElementById('stratinfo');
+      if (info && info.textContent !== NEWS_INFO) { stratText = info.textContent; info.textContent = NEWS_INFO; }
+    }).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    return true;
+  }
+
   async function init() {
     injectCss(); injectSection(); bind();
+    const hasTab = addTab();
+    if (!hasTab) document.body.classList.add('nw-mode');      // pagina senza selettore: mostra sempre le news
+    else if (load(K_MODE, false)) setTimeout(() => setMode(true), 0);
     WATCH = buildWatch(await baseTickers());
     render(); refresh();
   }
