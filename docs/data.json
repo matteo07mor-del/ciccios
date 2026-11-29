@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-27T23:09:03+00:00",
+ "updated": "2026-11-29T16:24:12+00:00",
  "pending": [],
  "open": [
   {
@@ -144,6 +144,10 @@
  },
  "quality": [
   {
+   "symbol": "SNPS",
+   "reason": "salto anomalo (split o errore)"
+  },
+  {
    "symbol": "EA",
    "reason": "storico insufficiente"
   },
@@ -156,8 +160,24 @@
    "reason": "storico insufficiente"
   },
   {
+   "symbol": "MDB",
+   "reason": "salto anomalo (split o errore)"
+  },
+  {
+   "symbol": "TTD",
+   "reason": "salto anomalo (split o errore)"
+  },
+  {
+   "symbol": "ALGN",
+   "reason": "salto anomalo (split o errore)"
+  },
+  {
    "symbol": "MMC",
    "reason": "download non riuscito"
+  },
+  {
+   "symbol": "ORCL",
+   "reason": "salto anomalo (split o errore)"
   },
   {
    "symbol": "SNOW",
@@ -172,7 +192,12 @@
   "date": "2026-11-27",
   "close": 650.99,
   "sma200": 683.69,
-  "ok": false
+  "ok": false,
+  "gap_pct": -4.78,
+  "tolerance_pct": {
+   "breakout": 2.0,
+   "rimbalzo": 2.0
+  }
  },
  "stats": {
   "breakout": {
@@ -208,6 +233,52 @@
    "avg_win": 0.0,
    "avg_loss": -92.02,
    "be_win": null
+  },
+  "bt_confermato": {
+   "n": 0,
+   "verdict": "nessun dato"
+  },
+  "bt_non_confermato": {
+   "n": 0,
+   "verdict": "nessun dato"
+  }
+ },
+ "backtest": {
+  "date": "2026-11-27",
+  "from": "2025-10-03",
+  "rules": {
+   "min_trades": 30,
+   "min_avg_net_eur": 0,
+   "min_profit_factor": 1.0,
+   "min_ticker_trades": 3
+  },
+  "breakout": {
+   "n": 184,
+   "win": 31.5,
+   "avg": -23.09,
+   "pf": 0.45,
+   "mdd": -4282.34,
+   "verdict": "in perdita"
+  },
+  "rimbalzo": {
+   "n": 72,
+   "win": 26.4,
+   "avg": -20.8,
+   "pf": 0.25,
+   "mdd": -1547.31,
+   "verdict": "in perdita"
+  }
+ },
+ "funnel": {
+  "breakout": {
+   "status": "mercato",
+   "found": 0,
+   "top": []
+  },
+  "rimbalzo": {
+   "status": "mercato",
+   "found": 0,
+   "top": []
   }
  }
 }
