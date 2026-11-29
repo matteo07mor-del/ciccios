@@ -12,10 +12,11 @@
   /* ------------------------- impostazioni ------------------------- */
   const DEFAULT_WATCH = ['NVDA', 'AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'TSLA', 'AVGO'];
   const REFRESH_MS = 3 * 60 * 1000;      // aggiornamento automatico ogni 3 minuti
-  const MAX_AGE_H = 72;                   // notizie piu' vecchie di 3 giorni ignorate
+  const MAX_AGE_H = 7 * 24;               // notizie piu' vecchie di 7 giorni ignorate
+  const PERIODS = { '1': 24, '2': 48, '7': 168 };   // filtro periodo (ore)
   const CONCURRENCY = 4;                  // richieste contemporanee
   const K_WATCH = 'segnali-news-watch', K_HIDE = 'segnali-news-hide',
-        K_SEEN = 'segnali-news-seen', K_NOTIFY = 'segnali-news-notify', K_FILTER = 'segnali-news-filter', K_MODE = 'segnali-news-mode';
+        K_SEEN = 'segnali-news-seen', K_NOTIFY = 'segnali-news-notify', K_FILTER = 'segnali-news-filter', K_MODE = 'segnali-news-mode', K_PERIOD = 'segnali-news-period';
 
   /* Catalizzatori: [espressione, peso, spiegazione in italiano].
      Peso positivo = notizia favorevole, negativo = sfavorevole. */
@@ -30,6 +31,8 @@
     [/\b(to be acquired|takeover bid|buyout offer|agrees? to be bought)\b|offerta di acquisto|opa\b/i, 3, 'possibile acquisizione'],
     [/\b(record (revenue|sales|profit)|all-time high)\b|ricavi record/i, 1, 'risultati record'],
     [/\b(dividend (hike|increase)|raises? dividend)\b|aumenta il dividendo/i, 1, 'dividendo aumentato'],
+    [/\b(launch(es|ed|ing)?|unveil\w*|introduc(es|ed|ing)|debut\w*|rolls? out|rolled out|releas(es|ed|ing)|announc(es|ed|ing) new|showcas\w*|reveal\w*)\b.{0,60}\b(new|next[- ]gen\w*|chips?|models?|products?|devices?|phones?|iphone|ipad|mac|gpus?|processors?|platform|service|ai|agent|feature|cars?|vehicles?|robotaxi|drug|therap\w*|app|console|headset|glasses|software|subscription)\b|\b(launch event|product launch|new product line)\b|presenta (il |la |i |le )?nuov\w*|lancia (il |la |i |le )?nuov\w*|lancio (del|della|di)|nuovo prodotto/i, 2, 'nuovo prodotto'],
+    [/\b(delay\w*|postpon\w*|push(es|ed)? back|scrap\w*|cancel\w*|halt\w*|pull(s|ed)?)\b.{0,30}\b(launch|release|rollout|product|model|chip|device)\b|\b(launch|release)\b.{0,20}\b(delayed|postponed|pushed back)\b|rinvia(to)? il lancio|lancio rinviato/i, -2, 'lancio rinviato o cancellato'],
     [/\b(rebound\w*|rall(y|ies)|surg\w*|soar\w*|jumps?|skyrocket\w*)\b|rimbalz\w*|vola\b|balzo/i, 1, 'forte rialzo in corso'],
     [/\b(resign\w*|steps? down|ousted|fired|departure of)\b|dimission\w*|lascia la guida/i, -3, 'uscita del vertice'],
     [/\b(miss(es|ed)?)\b.{0,40}\b(estimates?|expectations?|forecasts?)\b|sotto le (stime|attese)/i, -2, 'risultati sotto le stime'],
@@ -86,15 +89,30 @@
     return out;
   }
 
+  const periodH = () => PERIODS[String(load(K_PERIOD, '7'))] || 168;
+  const periodText = () => ({ 24: 'nelle ultime 24 ore', 48: 'nelle ultime 48 ore', 168: 'negli ultimi 7 giorni' })[periodH()];
+  function dayLabel(t) {
+    const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400e3);
+    if (diff <= 0) return 'Oggi';
+    if (diff === 1) return 'Ieri';
+    return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
   function classify(title) {
     let score = 0; const tags = [];
     for (const [re, w, label] of RULES) if (re.test(title)) { score += w; tags.push({ label, w }); }
-    return { score, tags };
+    // "rinvia il lancio del nuovo modello" non e' un lancio: conta solo il rinvio
+    if (tags.some(t => t.label === 'lancio rinviato o cancellato')) {
+      const i = tags.findIndex(t => t.label === 'nuovo prodotto');
+      if (i >= 0) { score -= tags[i].w; tags.splice(i, 1); }
+    }
+    return { score, tags, launch: tags.some(t => t.label === 'nuovo prodotto') };
   }
 
   /* ----------------------------- fonti ----------------------------- */
   async function yahooNews(sym) {
-    const t = await getText('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(sym) + '&newsCount=10&quotesCount=0');
+    const t = await getText('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(sym) + '&newsCount=20&quotesCount=0');
     if (!t) return [];
     try {
       return (JSON.parse(t).news || []).map(n => ({
@@ -109,7 +127,7 @@
     if (!t) return [];
     try {
       const xml = new DOMParser().parseFromString(t, 'text/xml');
-      return [...xml.querySelectorAll('item')].slice(0, 15).map(it => {
+      return [...xml.querySelectorAll('item')].slice(0, 30).map(it => {
         const title = (it.querySelector('title') || {}).textContent || '';
         const src = (it.querySelector('source') || {}).textContent || 'Google News';
         return { title: title.replace(/\s+-\s+[^-]+$/, ''), link: (it.querySelector('link') || {}).textContent,
@@ -153,10 +171,12 @@
     const syms = WATCH;
     const jobs = [
       ...syms.map(s => () => yahooNews(s)),
-      ...syms.map(s => () => googleNews(s + ' stock when:2d', s)),
+      ...syms.map(s => () => googleNews(s + ' stock when:7d', s)),
+      ...syms.map(s => () => googleNews(s + ' (launch OR unveils OR "new product" OR introduces) when:7d', s)),
       // radar di mercato: catalizzatori forti su qualsiasi societa'
-      () => googleNews('("reinstated as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR "buyback") stock when:1d', null),
-      () => googleNews('("cuts guidance" OR "downgraded" OR "CEO resigns" OR "antitrust probe") stock when:1d', null),
+      () => googleNews('("reinstated as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR "buyback") stock when:7d', null),
+      () => googleNews('("cuts guidance" OR "downgraded" OR "CEO resigns" OR "antitrust probe") stock when:7d', null),
+      () => googleNews('("launches" OR "unveils" OR "product launch" OR "new chip" OR "new model") stock NASDAQ OR NYSE when:7d', null),
     ];
     const [res, quotes] = await Promise.all([pool(jobs, j => j()), pool(syms, quote)]);
     syms.forEach((s, i) => { if (quotes[i]) QUOTES[s] = quotes[i]; });
@@ -189,8 +209,9 @@
 
   /* -------------------- valutazione per titolo -------------------- */
   function verdictFor(sym, items) {
-    const fresh = items.filter(n => Date.now() - n.t < 48 * 3600e3);
-    const score = fresh.reduce((s, n) => s + n.score, 0);
+    // ultime 48 ore = peso pieno, giorni 3-7 = meta' peso (la notizia e' in parte gia' nel prezzo)
+    const score = Math.round(items.filter(n => Date.now() - n.t < periodH() * 3600e3)
+      .reduce((s, n) => s + n.score * (Date.now() - n.t < 48 * 3600e3 ? 1 : 0.5), 0) * 10) / 10;
     const q = QUOTES[sym];
     let label = 'Neutra', cls = 'neu', hint = '';
     if (score >= 3) { label = 'Catalizzatore positivo'; cls = 'pos'; }
@@ -200,6 +221,8 @@
     if (q) {
       if (score >= 2 && q.day != null && q.day > 8) hint = 'Già salito del ' + q.day.toFixed(1) + '% oggi: rischio di inseguire il gap.';
       else if (score >= 2 && q.fromHigh != null && q.fromHigh < -15) hint = 'Notizia positiva su un titolo ancora ' + Math.abs(q.fromHigh).toFixed(0) + '% sotto il massimo del mese: possibile rimbalzo da valutare.';
+      else if (items.some(n => n.launch && Date.now() - n.t < 7 * 86400e3) && q.day != null && q.day < 0)
+        hint = 'Nuovo prodotto annunciato ma titolo in calo oggi: il mercato potrebbe averlo già scontato ("sell the news").';
       else if (score <= -2 && q.day != null && q.day < -5) hint = 'Notizia negativa con il titolo già in calo del ' + Math.abs(q.day).toFixed(1) + '%: meglio aspettare.';
     }
     return { score, label, cls, hint };
@@ -227,7 +250,7 @@
   }
   function pill(n) {
     if (!n.score) return '';
-    return '<span class="nw-pill ' + (n.score > 0 ? 'pos' : 'neg') + '">' + (n.score > 0 ? '▲ ' : '▼ ') + esc(n.tags.map(t => t.label).join(' · ')) + '</span>';
+    return '<span class="nw-pill ' + (n.launch ? 'new' : n.score > 0 ? 'pos' : 'neg') + '">' + (n.launch ? '🚀 ' : n.score > 0 ? '▲ ' : '▼ ') + esc(n.tags.map(t => t.label).join(' · ')) + '</span>';
   }
   function row(n, showSym) {
     return '<a class="nw-item" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' +
@@ -237,13 +260,17 @@
   function render() {
     const box = $('nw-list'); if (!box) return;
     document.querySelectorAll('#nw-seg button').forEach(b => b.classList.toggle('on', b.dataset.f === FILTER));
-    const keep = n => FILTER === 'all' ? true : FILTER === 'pos' ? n.score > 0 : n.score < 0;
+    document.querySelectorAll('#nw-per button').forEach(b => b.classList.toggle('on', b.dataset.p === String(load(K_PERIOD, '7'))));
+    const inP = n => Date.now() - n.t < periodH() * 3600e3;
+    const keep = n => inP(n) && (FILTER === 'all' ? true : FILTER === 'pos' ? n.score > 0 : FILTER === 'neg' ? n.score < 0 : n.launch);
 
-    // 1) radar: catalizzatori forti, ultimi 48h, su tutto il mercato
-    const radar = ITEMS.filter(n => Math.abs(n.score) >= 2 && Date.now() - n.t < 48 * 3600e3 && keep(n)).slice(0, 8);
+    // 1) radar: catalizzatori forti nel periodo scelto, su tutto il mercato, divisi per giorno
+    const radar = ITEMS.filter(n => (Math.abs(n.score) >= 2 || n.launch) && keep(n)).slice(0, 25);
+    let lastDay = '';
     $('nw-radar').innerHTML = radar.length
-      ? radar.map(n => row(n, true)).join('')
-      : '<div class="nw-empty">Nessun catalizzatore forte nelle ultime 48 ore.</div>';
+      ? radar.map(n => { const d = dayLabel(n.t); const h = d !== lastDay ? '<div class="nw-day">' + d + '</div>' : ''; lastDay = d; return h + row(n, true); }).join('')
+      : '<div class="nw-empty">Nessun catalizzatore forte ' + periodText() + '.</div>';
+    $('nw-radar-sub').textContent = 'Notizie forti ' + periodText() + ', su qualsiasi società: CEO, previsioni, analisti, lanci di nuovi prodotti.';
 
     // 2) titoli seguiti
     const cards = WATCH.map(sym => {
@@ -261,7 +288,7 @@
         '<div class="nw-head"><div class="nw-sym"><span class="nw-tick">' + esc(c.sym) + '</span><span class="nw-v ' + c.v.cls + '">' + esc(c.v.label) + '</span>' +
         '<button type="button" class="nw-x" data-nw-del="' + esc(c.sym) + '" title="Smetti di seguire" aria-label="Smetti di seguire ' + esc(c.sym) + '">×</button></div>' + qtxt + '</div>' +
         (c.v.hint ? '<div class="nw-hint">' + esc(c.v.hint) + '</div>' : '') +
-        c.items.filter(keep).slice(0, 4).map(n => row(n, false)).join('') + '</div>';
+        c.items.filter(keep).slice(0, 6).map(n => row(n, false)).join('') + '</div>';
     }).join('') : '<div class="nw-card"><div class="nw-empty">' + (busy ? 'Caricamento...' : 'Nessuna notizia per questo filtro.') + '</div></div>';
 
     $('nw-chips').innerHTML = WATCH.map(s => '<span class="nw-chip">' + esc(s) + '</span>').join('');
@@ -327,6 +354,9 @@
     .nw-title{font-size:14.5px;font-weight:500;line-height:1.35;margin-top:2px;color:var(--nw-text)}
     .nw-pill{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px}
     .nw-pill.pos{background:var(--nw-up-bg);color:var(--nw-up)} .nw-pill.neg{background:var(--nw-down-bg);color:var(--nw-down)}
+    .nw-pill.new{background:var(--nw-bo-bg);color:var(--nw-bo)} .nw-radar .nw-pill.new{background:rgba(255,200,61,.18);color:#ffc83d}
+    .nw-day{margin:14px 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#ffc83d}
+    .nw-day:first-child{margin-top:4px}
     .nw-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 4px 14px;font-size:13.5px;color:var(--nw-mute)}
     .nw-add input{width:110px;padding:8px 12px;border-radius:999px;border:1px solid var(--nw-line);background:var(--nw-surface);color:var(--nw-text);font:600 13.5px inherit;font-family:inherit;text-transform:uppercase;outline:none}
     .nw-add input:focus{border-color:var(--nw-accent)}
@@ -345,14 +375,17 @@
         <div><h2>Radar news.</h2><div class="sub">Notizie live che possono muovere i titoli: catalizzatori positivi e rischi.</div></div>
         <div class="nw-tools">
           <div class="nw-seg" id="nw-seg">
-            <button type="button" data-f="all">Tutte</button><button type="button" data-f="pos">Positive</button><button type="button" data-f="neg">Negative</button>
+            <button type="button" data-f="all">Tutte</button><button type="button" data-f="pos">Positive</button><button type="button" data-f="neg">Negative</button><button type="button" data-f="launch">🚀 Lanci</button>
+          </div>
+          <div class="nw-seg" id="nw-per">
+            <button type="button" data-p="1">24 h</button><button type="button" data-p="2">48 h</button><button type="button" data-p="7">7 giorni</button>
           </div>
           <button type="button" class="nw-btn" id="nw-notify">🔕 Avvisami</button>
           <button type="button" class="nw-btn pri" id="nw-refresh">Aggiorna news</button>
         </div>
       </div>
       <div class="nw-status" id="nw-status"><span class="nw-dot"></span>News live: in attesa</div>
-      <div class="nw-radar"><h3>Catalizzatori sul mercato</h3><div class="sub">Notizie forti delle ultime 48 ore, su qualsiasi società (es. CEO reintegrato, previsioni alzate, bocciature).</div><div id="nw-radar"></div></div>
+      <div class="nw-radar"><h3>Catalizzatori sul mercato</h3><div class="sub" id="nw-radar-sub"></div><div id="nw-radar"></div></div>
       <div class="nw-add">
         <span>Titoli seguiti:</span><div class="nw-chips" id="nw-chips"></div>
         <input id="nw-input" maxlength="6" placeholder="Ticker" aria-label="Aggiungi ticker">
@@ -360,7 +393,7 @@
       </div>
       <div class="nw-grid" id="nw-list"></div>
       <p class="nw-note">La valutazione si basa su parole chiave nei titoli delle notizie e non fa parte dei segnali né del backtest:
-      è un aiuto per accorgersi in tempo di eventi come il ritorno di un CEO. Le notizie sono in inglese, con qualche minuto di ritardo;
+      è un aiuto per accorgersi in tempo di eventi come il ritorno di un CEO o il lancio di un nuovo prodotto. Le notizie sono in inglese, con qualche minuto di ritardo;
       gli avvisi funzionano mentre l'app è aperta.</p>`;
     const first = document.querySelector('main > section');
     if (first && first.parentNode) first.parentNode.insertBefore(sec, first);
@@ -369,6 +402,10 @@
 
   function bind() {
     $('nw-refresh').addEventListener('click', refresh);
+    $('nw-per').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      save(K_PERIOD, b.dataset.p); render();
+    });
     $('nw-seg').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       FILTER = b.dataset.f; save(K_FILTER, FILTER); render();
@@ -424,7 +461,7 @@
   const K_TABSEEN = 'segnali-news-tabseen';
   function strongCount() {
     const since = load(K_TABSEEN, 0);
-    return ITEMS.filter(n => Math.abs(n.score) >= 2 && n.t > since && Date.now() - n.t < 48 * 3600e3).length;
+    return ITEMS.filter(n => (Math.abs(n.score) >= 2 || n.launch) && n.t > since && Date.now() - n.t < 48 * 3600e3).length;
   }
   function markSeen() { save(K_TABSEEN, Date.now()); updateBadge(); }
   function updateBadge() {
