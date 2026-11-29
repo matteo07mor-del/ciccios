@@ -249,7 +249,7 @@
       // radar di mercato: catalizzatori forti su qualsiasi societa'
       // giornale di mercato: notizie generali, nessun evento specifico cercato apposta
       () => rssFeed('https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en', 'Google News'),
-      () => rssFeed('https://finance.yahoo.com/news/rssindex', 'Yahoo Finance'),
+      () => rssFeed('https://feeds.finance.yahoo.com/rss/2.0/headline?s=QQQ,SPY,DIA,%5EIXIC,%5EGSPC&region=US&lang=en-US', 'Yahoo Finance'),
       () => googleNews('(Nasdaq OR "Wall Street" OR "S&P 500" OR "stock market") when:2d', null),
       () => googleNews('(earnings OR guidance OR analyst OR outlook) stocks when:7d', null),
       () => googleNews('(merger OR acquisition OR launch OR unveils OR deal OR lawsuit) stock when:7d', null),
