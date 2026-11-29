@@ -1,4 +1,4 @@
-"""Archivio news per la scheda News della dashboard.
+"""Archivio news per la scheda News della dashboard (giornale digitale).
 
 Gira su GitHub ogni 20 minuti (workflow news.yml): scarica le notizie degli ultimi 7 giorni
 da Google News e Yahoo Finance per i titoli seguiti e per tutto il mercato, e le salva in
@@ -27,11 +27,14 @@ NAMES = {  # stessi nomi di news.js
     "CRWV": "CoreWeave", "NBIS": "Nebius", "TSM": "TSMC", "IBM": "IBM", "DIS": "Disney", "BA": "Boeing",
     "JPM": "JPMorgan", "LLY": "Eli Lilly", "NVO": "Novo Nordisk", "UBER": "Uber", "SHOP": "Shopify", "COIN": "Coinbase",
 }
-MARKET_QUERIES = [
-    '(reinstates OR reinstated OR "returns as CEO" OR "back as CEO" OR "raises guidance" OR "beats estimates" '
-    'OR "upgraded to buy" OR buyback) stock when:7d',
-    '("cuts guidance" OR "downgraded" OR "CEO resigns" OR "steps down" OR "antitrust probe") stock when:7d',
-    '("launches" OR "unveils" OR "product launch" OR "new chip" OR "new model") stock NASDAQ OR NYSE when:7d',
+MARKET_QUERIES = [  # notizie generali di mercato: nessun evento specifico cercato apposta
+    '(Nasdaq OR "Wall Street" OR "S&P 500" OR "stock market") when:2d',
+    '(earnings OR guidance OR analyst OR outlook) stocks when:7d',
+    '(merger OR acquisition OR launch OR unveils OR deal OR lawsuit) stock when:7d',
+]
+MARKET_FEEDS = [
+    ("https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en", "Google News", True),
+    ("https://finance.yahoo.com/news/rssindex", "Yahoo Finance", False),
 ]
 MAX_AGE_S = 7 * 86400
 OUT = os.path.join("docs", "news.json")
@@ -50,7 +53,17 @@ def get(url, timeout=20):
     return None
 
 
-def rss_items(raw, sym, limit=40, strip_source=True):
+def plain(html):
+    txt = re.sub(r"<[^>]+>", " ", html or "")
+    for a, b in (("&amp;", "&"), ("&quot;", '"'), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")):
+        txt = txt.replace(a, b)
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+MEDIA = "{http://search.yahoo.com/mrss/}content"
+
+
+def rss_items(raw, sym, limit=40, strip_source=True, default_source=None):
     if not raw:
         return []
     try:
@@ -67,9 +80,17 @@ def rss_items(raw, sym, limit=40, strip_source=True):
         except Exception:
             continue
         src = it.find("source")
+        summary = plain(it.findtext("description"))
+        if summary.lower().startswith(title.lower()[:40]):
+            summary = ""          # Google News ripete il titolo
+        media = it.find(MEDIA)
+        if media is None:
+            media = it.find("enclosure")
+        img = media.get("url") if media is not None and (media.get("url") or "").startswith("http") else None
         out.append({"title": title, "link": (it.findtext("link") or "").strip(),
-                    "source": (src.text if src is not None and src.text else "Yahoo Finance" if not strip_source else "Google News"),
-                    "t": t, "sym": sym})
+                    "source": (src.text if src is not None and src.text else default_source
+                               or ("Yahoo Finance" if not strip_source else "Google News")),
+                    "summary": summary[:320], "img": img, "t": t, "sym": sym})
         if len(out) >= limit:
             break
     return out
@@ -111,8 +132,9 @@ def main():
     for s in syms:
         jobs += [lambda s=s: yahoo(s),
                  lambda s=s: google(name_q(s) + " when:7d", s),
-                 lambda s=s: google(name_q(s) + " (CEO OR guidance OR launch OR unveils OR upgrade OR downgrade) when:7d", s)]
+                 lambda s=s: google(name_q(s) + " stock when:7d", s)]
     jobs += [lambda q=q: google(q, None) for q in MARKET_QUERIES]
+    jobs += [lambda u=u, n=n, st=st: rss_items(get(u), None, strip_source=st, default_source=n) for u, n, st in MARKET_FEEDS]
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=6) as ex:
         res = list(ex.map(lambda f: f(), jobs))
@@ -123,8 +145,12 @@ def main():
             continue
         key = re.sub(r"[^a-z0-9 ]", "", n["title"].lower())[:80]
         prev = seen.get(key)
-        if not prev or (n["sym"] and not prev["sym"]):
+        if not prev:
             seen[key] = n
+        else:  # unisce le informazioni: ticker, immagine, riassunto
+            for k in ("sym", "img", "summary"):
+                if n.get(k) and not prev.get(k):
+                    prev[k] = n[k]
     items = sorted(seen.values(), key=lambda n: -n["t"])[:900]
     os.makedirs("docs", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
