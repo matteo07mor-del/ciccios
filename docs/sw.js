@@ -1,7 +1,9 @@
 // Service worker minimo: rete per prima (così gli aggiornamenti si vedono subito),
 // cache come ripiego se sei offline. Le richieste verso altri siti (prezzi live) non sono toccate.
-const CACHE = 'segnali-v4';   // nuova versione: forza il caricamento della nuova grafica
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'fluid-hero.webp', 'fluid-dark.webp'];
+const CACHE = 'segnali-v5';   // nuova versione: forza il caricamento della nuova icona
+const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
+               'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-64.png',
+               'fluid-hero.webp', 'fluid-dark.webp'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));
   self.skipWaiting();
