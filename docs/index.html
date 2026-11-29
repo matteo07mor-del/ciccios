@@ -2,129 +2,280 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0f1720">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
 <title>Segnali Nasdaq</title>
 <style>
-  :root { --bg:#0b0e13; --card:#11161d; --text:#e8edf3; --mute:#7f8b99; --up:#34d399; --down:#f87171;
-          --line:#3cc4d6; --track:#222a35; --bo:#3cc4d6; --re:#f2a93b;
-          --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  /* ---------- tema chiaro (default) ---------- */
+  :root {
+    --bg:#f5f5f7; --surface:#ffffff; --surface-2:#fbfbfd; --text:#1d1d1f; --mute:#6e6e73; --faint:#86868b;
+    --line:rgba(0,0,0,.08); --track:#e8e8ed; --accent:#0071e3;
+    --up:#1a9e4b; --down:#e0362c; --up-bg:rgba(52,199,89,.12); --down-bg:rgba(255,59,48,.10);
+    --bo:#0071e3; --re:#d9730d; --bo-bg:rgba(0,113,227,.10); --re-bg:rgba(255,149,0,.13);
+    --nav:rgba(245,245,247,.72); --shadow:0 2px 6px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
+    --chart-line:#0071e3; --chart-fill:rgba(0,113,227,.14); --chart-grid:rgba(0,0,0,.07); --chart-text:#86868b;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI Variable Display","Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",Inter,Roboto,sans-serif;
+    --r-lg:22px; --r-md:16px; --r-sm:10px;
+    color-scheme:light;
+  }
+  /* ---------- tema scuro ---------- */
+  :root[data-theme="dark"] {
+    --bg:#000000; --surface:#1c1c1e; --surface-2:#232326; --text:#f5f5f7; --mute:#a1a1a6; --faint:#8e8e93;
+    --line:rgba(255,255,255,.09); --track:#2c2c2e; --accent:#2997ff;
+    --up:#30d158; --down:#ff453a; --up-bg:rgba(48,209,88,.14); --down-bg:rgba(255,69,58,.14);
+    --bo:#2997ff; --re:#ff9f0a; --bo-bg:rgba(41,151,255,.16); --re-bg:rgba(255,159,10,.16);
+    --nav:rgba(22,22,23,.72); --shadow:0 0 0 1px rgba(255,255,255,.04);
+    --chart-line:#2997ff; --chart-fill:rgba(41,151,255,.18); --chart-grid:rgba(255,255,255,.08); --chart-text:#8e8e93;
+    color-scheme:dark;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  main { max-width:820px; margin:0 auto; padding:18px 16px 40px; }
-  .mast { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;
-          border-bottom:1px solid var(--track); padding-bottom:12px; }
-  h1 { font:700 13px/1 var(--mono); letter-spacing:.22em; text-transform:uppercase; margin:0 0 8px; color:var(--text); }
-  h2 { font:600 11px/1 var(--mono); margin:30px 0 10px; color:var(--mute); text-transform:uppercase; letter-spacing:.16em; }
-  .sub { color:var(--mute); font-size:12.5px; }
-  .mkt { font:600 11.5px var(--mono); padding:5px 9px; border:1px solid var(--track); border-radius:3px; }
-  .mkt.ok { color:var(--up); border-color:rgba(52,211,153,.4); } .mkt.ko { color:var(--down); border-color:rgba(248,113,113,.4); }
-  .tabs { display:flex; gap:22px; margin:16px 0 0; border-bottom:1px solid var(--track); }
-  .tabs button { background:none; border:0; border-bottom:2px solid transparent; color:var(--mute); padding:8px 0; margin-bottom:-1px;
-                 font:600 12px var(--mono); letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
-  .tabs button.on { color:var(--text); border-bottom-color:var(--text); }
-  .tabs button[data-f="breakout"].on { border-bottom-color:var(--bo); } .tabs button[data-f="rimbalzo"].on { border-bottom-color:var(--re); }
-  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:1px; margin-top:16px; background:var(--track); border:1px solid var(--track); }
-  @media (min-width:640px){ .stats{ grid-template-columns:repeat(3,1fr);} }
-  .stats .card { border-radius:0; padding:12px 14px; }
-  .card { background:var(--card); border:1px solid var(--track); border-radius:4px; padding:12px 14px; }
-  .stats .card { border:0; }
-  .big { font:700 22px/1.2 var(--mono); letter-spacing:-.02em; }
-  .lbl { color:var(--mute); font:11px var(--mono); text-transform:uppercase; letter-spacing:.1em; margin-bottom:3px; }
-  .ci { font:11px var(--mono); color:var(--mute); }
-  .verdict { margin-top:10px; font-size:13px; } .verdict b { font-family:var(--mono); }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.47 var(--font); letter-spacing:-.022em;
+         -webkit-font-smoothing:antialiased; transition:background .3s, color .3s; }
+  button { font-family:inherit; }
+
+  /* ---------- barra di navigazione "vetro" ---------- */
+  .nav { position:sticky; top:0; z-index:5; background:var(--nav); backdrop-filter:saturate(180%) blur(20px);
+         -webkit-backdrop-filter:saturate(180%) blur(20px); border-bottom:1px solid var(--line); padding-top:env(safe-area-inset-top); }
+  .nav-in { max-width:1024px; margin:0 auto; height:52px; padding:0 22px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .brand { white-space:nowrap; font-weight:600; font-size:19px; letter-spacing:-.02em; display:flex; align-items:center; gap:9px; }
+  .brand i { width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg,var(--bo),#5ac8fa 55%,var(--re)); display:inline-block; }
+  .nav-r { display:flex; align-items:center; gap:10px; }
+  .iconbtn { width:34px; height:34px; border-radius:50%; border:0; background:transparent; color:var(--text); cursor:pointer; display:grid; place-items:center; }
+  .iconbtn:hover { background:var(--track); }
+  .iconbtn svg { width:18px; height:18px; }
+
+  main { max-width:1024px; margin:0 auto; padding:0 22px 64px; }
+
+  /* ---------- hero ---------- */
+  .hero { text-align:center; padding:56px 0 34px; }
+  .eyebrow { font-size:15px; font-weight:600; color:var(--mute); letter-spacing:-.01em; }
+  .hero-num { font:700 clamp(54px,11vw,96px)/1.03 var(--num); letter-spacing:-.045em; margin:6px 0 8px; font-variant-numeric:tabular-nums; }
+  .hero-sub { color:var(--mute); font-size:17px; }
+  .seg { display:inline-flex; margin-top:26px; padding:3px; border-radius:999px; background:var(--track); gap:2px; }
+  .seg button { border:0; background:transparent; color:var(--text); font-size:14px; font-weight:500; padding:8px 20px; border-radius:999px; cursor:pointer; transition:all .25s; }
+  .seg button.on { background:var(--surface); box-shadow:0 1px 3px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.06); font-weight:600; }
+  :root[data-theme="dark"] .seg button.on { background:#3a3a3c; }
+  .seg button[data-f="breakout"].on { color:var(--bo); } .seg button[data-f="rimbalzo"].on { color:var(--re); }
+  .stratinfo { color:var(--mute); font-size:15px; max-width:560px; margin:14px auto 0; }
+
+  /* ---------- pill mercato ---------- */
+  .mkt { font-size:13px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--track); color:var(--mute); white-space:nowrap; }
+  .mkt.ok { background:var(--up-bg); color:var(--up); } .mkt.ko { background:var(--down-bg); color:var(--down); }
+  .mkt b { font-weight:700; }
+
+  /* ---------- sezioni ---------- */
+  section { margin-top:56px; }
+  .sec-h { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:0 4px 16px; }
+  h2 { font-size:clamp(26px,4vw,34px); line-height:1.1; font-weight:700; letter-spacing:-.03em; margin:0; }
+  .sec-sub { color:var(--mute); font-size:15px; margin-top:4px; }
+  .card { background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:22px 24px; }
+  .list { padding:4px 24px; }
+
+  /* ---------- tile statistiche ---------- */
+  .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
+  @media (min-width:720px){ .tiles { grid-template-columns:repeat(3,1fr); } }
+  .tile { background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:20px 22px; min-height:118px;
+          display:flex; flex-direction:column; justify-content:space-between; }
+  .lbl { font-size:13px; font-weight:600; color:var(--mute); letter-spacing:-.005em; }
+  .big { font:700 clamp(28px,4.4vw,38px)/1.1 var(--num); letter-spacing:-.035em; font-variant-numeric:tabular-nums; margin-top:8px; }
+  .ci { font-size:12.5px; color:var(--faint); margin-top:4px; }
   .up { color:var(--up); } .down { color:var(--down); }
-  canvas { width:100%; height:220px; display:block; }
-  .row { display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--track); font-variant-numeric:tabular-nums; }
-  .row:last-child { border-bottom:0; }
-  .tick { font:700 15px var(--mono); }
-  .small { font-size:12.5px; color:var(--mute); }
+
+  /* ---------- riquadro informazioni ---------- */
+  .info { margin-top:14px; display:grid; gap:10px; }
+  .note-row { display:flex; gap:12px; align-items:flex-start; font-size:15px; color:var(--text); }
+  .note-row .ic { flex:none; width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:var(--track); color:var(--mute); font-size:14px; font-weight:700; }
+  .note-row .ic.ok { background:var(--up-bg); color:var(--up); } .note-row .ic.ko { background:var(--down-bg); color:var(--down); } .note-row .ic.ac { background:var(--bo-bg); color:var(--bo); }
+  .note-row .tx { padding-top:3px; } .note-row .tx small { display:block; color:var(--mute); font-size:13px; margin-top:1px; }
+  .note-row b { font-weight:600; }
+  .funnel { display:grid; gap:6px; margin-top:8px; }
+  .fbar { display:grid; grid-template-columns:minmax(120px,210px) 1fr 38px; align-items:center; gap:10px; font-size:13px; color:var(--mute); }
+  .fbar .tr { height:6px; border-radius:99px; background:var(--track); overflow:hidden; }
+  .fbar .tr span { display:block; height:100%; border-radius:99px; background:var(--faint); }
+  .fbar .n { text-align:right; font-variant-numeric:tabular-nums; }
+
+  /* ---------- grafico ---------- */
+  canvas { width:100%; height:280px; display:block; }
+
+  /* ---------- operazioni aperte ---------- */
+  .livebar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .btn { border:0; border-radius:999px; padding:9px 18px; font-size:14px; font-weight:500; cursor:pointer; background:var(--accent); color:#fff; transition:filter .2s, transform .1s; }
+  .btn:hover { filter:brightness(1.08); } .btn:active { transform:scale(.97); }
+  .btn.ghost { background:var(--track); color:var(--text); }
+  .livestatus { font-size:13.5px; color:var(--mute); margin:0 4px 14px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--faint); margin-right:7px; vertical-align:1px; }
+  .dot.on { background:var(--up); box-shadow:0 0 0 4px var(--up-bg); } .dot.off { background:var(--down); }
+  .grid-pos { display:grid; gap:14px; }
+  @media (min-width:860px){ .grid-pos { grid-template-columns:1fr 1fr; } }
+  .pos { background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:22px 24px; }
+  .pos .head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .tick { font-size:24px; font-weight:700; letter-spacing:-.03em; }
+  .list .tick { font-size:19px; }
+  .price { white-space:nowrap; font:700 26px/1.1 var(--num); letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
   .right { text-align:right; font-variant-numeric:tabular-nums; }
-  .empty { color:var(--mute); padding:8px 0; }
-  .warn { font-size:12px; color:var(--mute); margin:30px 0 10px; }
-  .livebar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:30px 0 8px; }
-  .livebar h2 { margin:0; }
-  .livebar button { background:none; color:var(--text); border:1px solid var(--track); border-radius:3px; padding:6px 10px; font:600 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
-  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--mute); margin-right:6px; vertical-align:middle; }
-  .dot.on { background:var(--up); } .dot.off { background:var(--down); }
-  .pos { padding:14px 0; border-bottom:1px solid var(--track); }
-  .pos:last-child { border-bottom:0; }
-  .pos .head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-  .price { font:700 20px var(--mono); }
-  .bar { position:relative; height:6px; border-radius:1px; margin:16px 0 4px; background:linear-gradient(90deg, rgba(248,113,113,.6), var(--track) 50%, rgba(52,211,153,.6)); }
-  .bar .mk { position:absolute; top:-5px; width:3px; height:16px; background:var(--text); transform:translateX(-1px); transition:left .4s; }
-  .bar .en { position:absolute; top:-2px; width:1px; height:10px; background:var(--mute); }
-  .scale { display:flex; justify-content:space-between; font:11.5px var(--mono); color:var(--mute); }
-  .vals { display:grid; grid-template-columns:repeat(2,1fr); gap:2px 14px; margin-top:10px; font-size:12.5px; color:var(--mute); }
-  .vals b { color:var(--text); font-weight:600; font-family:var(--mono); }
-  .chip { font:700 10px var(--mono); letter-spacing:.1em; text-transform:uppercase; padding:2px 6px; border-radius:2px; margin-left:8px; vertical-align:middle; }
-  .chip.breakout { color:var(--bo); border:1px solid rgba(60,196,214,.5); } .chip.rimbalzo { color:var(--re); border:1px solid rgba(242,169,59,.5); }
-  .why { font-size:12px; color:var(--mute); margin-top:2px; } .rule { font-size:12.5px; margin-top:3px; }
-  .closebtn { margin-top:12px; width:100%; background:transparent; color:var(--text); border:1px solid var(--track); border-radius:3px; padding:9px; font:600 11.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; cursor:pointer; }
-  .closebtn:hover { border-color:var(--down); color:var(--down); }
-  .linkbtn { background:none; border:0; padding:0; margin-top:2px; color:var(--mute); font:inherit; font-size:12px; text-decoration:underline; cursor:pointer; }
-  .modal { position:fixed; inset:0; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; padding:16px; z-index:10; }
+  .small { font-size:13.5px; color:var(--mute); }
+  .pc { font-size:15px; font-weight:600; }
+  .nt { margin-top:10px; font-size:15px; font-weight:600; }
+  .bar { position:relative; height:8px; border-radius:99px; margin:22px 0 8px;
+         background:linear-gradient(90deg, var(--down) 0%, var(--track) 42%, var(--track) 58%, var(--up) 100%); opacity:.95; }
+  .bar .mk { position:absolute; top:50%; width:18px; height:18px; border-radius:50%; background:var(--surface); border:3px solid var(--text);
+             transform:translate(-50%,-50%); transition:left .5s cubic-bezier(.2,.8,.2,1); box-shadow:0 2px 6px rgba(0,0,0,.2); }
+  .bar .en { position:absolute; top:-5px; width:2px; height:18px; border-radius:2px; background:var(--faint); transform:translateX(-1px); }
+  .scale { display:flex; justify-content:space-between; font-size:12.5px; color:var(--mute); font-variant-numeric:tabular-nums; }
+  .vals { display:grid; grid-template-columns:repeat(2,1fr); gap:0 18px; margin-top:16px; border-top:1px solid var(--line); padding-top:6px; }
+  .vals div { display:flex; justify-content:space-between; gap:8px; padding:7px 0; font-size:13.5px; color:var(--mute); border-bottom:1px solid var(--line); }
+  .vals b { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
+  .vals b.up { color:var(--up); } .vals b.down { color:var(--down); }
+  .chip, .tag { display:inline-block; white-space:nowrap; }
+  .chip { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:4px; letter-spacing:0; }
+  .chip.breakout { color:var(--bo); background:var(--bo-bg); } .chip.rimbalzo { color:var(--re); background:var(--re-bg); }
+  .tag { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--track); color:var(--mute); margin-left:6px; vertical-align:4px; }
+  .bt { display:inline-block; white-space:nowrap; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; margin-left:6px; vertical-align:4px; }
+  .bt.ok { background:var(--up-bg); color:var(--up); } .bt.no { background:var(--track); color:var(--mute); }
+  .btwhy { font-size:12.5px; color:var(--mute); margin-top:6px; }
+  .btgrid { display:grid; gap:14px; } @media (min-width:720px){ .btgrid { grid-template-columns:1fr 1fr; } }
+  .btgrid .vals { margin-top:10px; }
+  .tag.live { background:var(--up-bg); color:var(--up); }
+  .alert { margin-top:10px; padding:10px 14px; border-radius:var(--r-sm); background:var(--down-bg); color:var(--down); font-size:14px; font-weight:500; }
+  .closebtn { margin-top:16px; width:100%; background:var(--track); color:var(--text); border:0; border-radius:999px; padding:11px; font-size:15px; font-weight:500; cursor:pointer; transition:all .2s; }
+  .closebtn:hover { background:var(--down-bg); color:var(--down); }
+  .empty { color:var(--mute); padding:18px 0; text-align:center; font-size:15px; }
+
+  /* ---------- righe elenco ---------- */
+  .row { display:flex; justify-content:space-between; gap:14px; padding:16px 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  .row:last-child { border-bottom:0; }
+  .row .amt { font:700 19px var(--num); letter-spacing:-.02em; }
+  .why { font-size:13px; color:var(--mute); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
+  .why span { background:var(--track); padding:3px 9px; border-radius:999px; }
+  .rule { font-size:14px; font-weight:600; margin-top:8px; color:var(--accent); }
+  .pend { margin-top:4px; }
+  .linkbtn { background:none; border:0; padding:0; margin-top:6px; color:var(--accent); font-size:13.5px; cursor:pointer; }
+  .linkbtn:hover { text-decoration:underline; }
+
+  /* ---------- note legali ---------- */
+  .warn { font-size:12px; line-height:1.55; color:var(--faint); margin:64px 4px 0; padding-top:20px; border-top:1px solid var(--line); }
+
+  /* ---------- finestra di chiusura ---------- */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.4); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+           display:flex; align-items:center; justify-content:center; padding:16px; z-index:10; animation:fade .2s; }
   .modal[hidden] { display:none; }
-  .dialog { background:var(--card); border:1px solid var(--track); border-radius:4px; padding:18px; width:100%; max-width:380px; }
-  .dialog h3 { margin:0 0 8px; font:700 13px var(--mono); letter-spacing:.1em; text-transform:uppercase; }
-  .dialog input { width:100%; margin:4px 0 8px; padding:10px; font:16px var(--mono); color:var(--text); background:var(--bg); border:1px solid var(--track); border-radius:3px; }
-  .dialog .note { font-size:12px; color:var(--mute); margin:10px 0 14px; }
-  .dialog .actions { display:flex; gap:8px; }
-  .dialog .actions button { flex:1; padding:10px; border-radius:3px; font:600 12px var(--mono); letter-spacing:.06em; text-transform:uppercase; cursor:pointer; border:1px solid var(--track); background:var(--bg); color:var(--text); }
-  .dialog .actions button.danger { background:var(--down); border-color:var(--down); color:#0b0e13; }
-  .dialog .actions button:disabled { opacity:.45; cursor:not-allowed; }
-  .tag { font:11px var(--mono); padding:1px 6px; border-radius:2px; background:var(--track); color:var(--mute); margin-left:6px; vertical-align:middle; }
+  .dialog { background:var(--surface); border-radius:var(--r-lg); padding:26px; width:100%; max-width:400px; box-shadow:0 24px 60px rgba(0,0,0,.3); animation:pop .25s cubic-bezier(.2,.8,.2,1); }
+  .dialog h3 { margin:0 0 10px; font-size:21px; font-weight:700; letter-spacing:-.02em; }
+  .dialog input { width:100%; margin:6px 0 10px; padding:13px 14px; font:600 19px var(--num); color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:12px; outline:none; }
+  .dialog input:focus { border-color:var(--accent); box-shadow:0 0 0 4px var(--bo-bg); }
+  .dialog .note { font-size:13px; color:var(--mute); margin:12px 0 18px; }
+  .dialog .actions { display:flex; gap:10px; }
+  .dialog .actions button { flex:1; padding:12px; border-radius:999px; font-size:15px; font-weight:600; cursor:pointer; border:0; background:var(--track); color:var(--text); }
+  .dialog .actions button.danger { background:var(--down); color:#fff; }
+  .dialog .actions button:disabled { opacity:.4; cursor:not-allowed; }
+  @keyframes fade { from { opacity:0; } } @keyframes pop { from { opacity:0; transform:scale(.96) translateY(8px); } }
+
+  /* ---------- comparsa morbida delle sezioni ---------- */
+  .reveal { opacity:0; transform:translateY(16px); transition:opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in { opacity:1; transform:none; }
+  @media (prefers-reduced-motion:reduce){ .reveal{ opacity:1; transform:none; transition:none; } * { animation:none !important; } }
+  @media (max-width:520px){ .brand { font-size:17px; } .mkt { font-size:12px; padding:5px 10px; } .tick { font-size:21px; } .price { font-size:22px; } .sec-h { flex-wrap:wrap; } .card, .pos, .tile { padding:18px; } .list { padding:2px 18px; } .vals { grid-template-columns:1fr; } .hero { padding-top:40px; } .nav-in, main { padding-left:16px; padding-right:16px; } }
 </style>
+<script>
+  // applica il tema prima del rendering (niente lampo bianco)
+  (function () { var t; try { t = localStorage.getItem('segnali-theme'); } catch (e) {}
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t; })();
+</script>
 </head>
 <body>
+<nav class="nav">
+  <div class="nav-in">
+    <div class="brand"><i></i>Segnali Nasdaq</div>
+    <div class="nav-r">
+      <div class="mkt" id="mkt">Mercato: -</div>
+      <button class="iconbtn" id="theme" type="button" aria-label="Cambia tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </div>
+</nav>
+
 <main>
-  <header class="mast">
-    <div><h1>Segnali Nasdaq</h1><div class="sub" id="upd">Caricamento...</div></div>
-    <div class="mkt" id="mkt">mercato: -</div>
+  <!-- HERO -->
+  <header class="hero">
+    <div class="eyebrow">Risultato netto · dopo tasse e costi</div>
+    <div class="hero-num" id="s-net">-</div>
+    <div class="hero-sub" id="upd">Caricamento...</div>
+    <div class="seg" id="tabs" role="tablist">
+      <button type="button" data-f="all" class="on">Tutte</button>
+      <button type="button" data-f="breakout">Breakout</button>
+      <button type="button" data-f="rimbalzo">Rimbalzo</button>
+    </div>
+    <div class="stratinfo" id="stratinfo"></div>
   </header>
 
-  <div class="tabs" id="tabs">
-    <button type="button" data-f="all" class="on">Tutte</button>
-    <button type="button" data-f="breakout">Breakout</button>
-    <button type="button" data-f="rimbalzo">Rimbalzo</button>
-  </div>
-  <div class="sub" id="stratinfo" style="margin-top:8px"></div>
+  <!-- STATISTICHE -->
+  <section class="reveal" style="margin-top:8px">
+    <div class="tiles">
+      <div class="tile"><div class="lbl">Operazioni chiuse</div><div class="big" id="s-n">-</div></div>
+      <div class="tile"><div class="lbl">Vittorie</div><div><div class="big" id="s-win">-</div><div class="ci" id="s-ci"></div></div></div>
+      <div class="tile"><div class="lbl">Netto medio per operazione</div><div class="big" id="s-avg">-</div></div>
+      <div class="tile"><div class="lbl">Profit factor</div><div class="big" id="s-pf">-</div></div>
+      <div class="tile"><div class="lbl">Max drawdown</div><div class="big" id="s-mdd">-</div></div>
+      <div class="tile"><div class="lbl">Tasse pagate</div><div class="big" id="s-tax">-</div></div>
+    </div>
+    <div class="card info" id="infobox">
+      <div class="note-row" id="verdict-row"><div class="ic ac">σ</div><div class="tx" id="verdict"></div></div>
+      <div class="note-row" id="market-row"><div class="ic" id="market-ic">Q</div><div class="tx" id="marketinfo"></div></div>
+      <div class="note-row" id="funnel-row" hidden><div class="ic">≡</div><div class="tx" style="flex:1"><div id="funnelhead"></div><div class="funnel" id="funnel"></div></div></div>
+      <div class="note-row" id="avoided-row" hidden><div class="ic ok">✓</div><div class="tx" id="avoided"></div></div>
+      <div class="note-row" id="quality-row" hidden><div class="ic">!</div><div class="tx" id="quality"></div></div>
+    </div>
+  </section>
 
-  <div class="stats">
-    <div class="card"><div class="lbl">Risultato netto</div><div class="big" id="s-net">-</div></div>
-    <div class="card"><div class="lbl">Operazioni chiuse</div><div class="big" id="s-n">-</div></div>
-    <div class="card"><div class="lbl">Vittorie</div><div class="big" id="s-win">-</div><div class="ci" id="s-ci"></div></div>
-    <div class="card"><div class="lbl">Netto medio / op.</div><div class="big" id="s-avg">-</div></div>
-    <div class="card"><div class="lbl">Profit factor</div><div class="big" id="s-pf">-</div></div>
-    <div class="card"><div class="lbl">Max drawdown</div><div class="big" id="s-mdd">-</div></div>
-  </div>
-  <div class="verdict" id="verdict"></div>
-  <div class="sub" style="margin-top:6px">Tasse pagate: <span id="s-tax">-</span></div>
-  <div class="sub" id="quality" style="margin-top:4px"></div>
+  <!-- GRAFICO -->
+  <section class="reveal">
+    <div class="sec-h"><div><h2>Performance cumulata.</h2><div class="sec-sub">Netto di tasse e costi, operazione dopo operazione.</div></div></div>
+    <div class="card"><canvas id="chart"></canvas></div>
+  </section>
 
-  <div class="sub" id="avoided" style="margin-top:10px"></div>
+  <!-- BACKTEST -->
+  <section class="reveal" id="btwrap" style="display:none">
+    <div class="sec-h"><div><h2>Backtest.</h2><div class="sec-sub" id="btsub"></div></div></div>
+    <div class="btgrid" id="btcards"></div>
+    <div class="card info" id="btlive" style="margin-top:14px"></div>
+  </section>
 
-  <h2>Performance cumulata (netto tasse e costi)</h2>
-  <div class="card"><canvas id="chart"></canvas></div>
+  <!-- APERTE -->
+  <section class="reveal">
+    <div class="sec-h">
+      <div><h2>Operazioni aperte.</h2><div class="sec-sub">Posizione tra stop e obiettivo, aggiornata in tempo reale.</div></div>
+      <div class="livebar"><button id="refresh" class="btn" type="button">Aggiorna ora</button></div>
+    </div>
+    <div class="livestatus" id="livestatus"><span class="dot"></span>Prezzi live: in attesa</div>
+    <div class="grid-pos" id="open"></div>
+  </section>
 
-  <div class="livebar">
-    <h2>Operazioni aperte</h2>
-    <button id="refresh" type="button">Aggiorna ora</button>
-  </div>
-  <div class="sub" id="livestatus" style="margin-bottom:8px"><span class="dot"></span>Prezzi live: in attesa</div>
-  <div class="card" id="open"></div>
+  <!-- DA COMPRARE -->
+  <section class="reveal">
+    <div class="sec-h"><div><h2>Da comprare domani.</h2><div class="sec-sub">Valido solo se l'apertura cade nella fascia indicata.</div></div></div>
+    <div class="card list" id="pending"></div>
+  </section>
 
-  <h2>Da comprare domani</h2>
-  <div class="card" id="pending"></div>
+  <!-- ANNULLATI -->
+  <section class="reveal" id="cancwrap" style="display:none">
+    <div class="sec-h"><div><h2>Annullati all'apertura.</h2><div class="sec-sub">Segnali scartati dalla conferma del giorno dopo.</div></div></div>
+    <div class="card list" id="cancelled"></div>
+  </section>
 
-  <div id="cancwrap" style="display:none">
-    <h2>Annullati all'apertura</h2>
-    <div class="card" id="cancelled"></div>
-  </div>
-
-  <h2>Storico</h2>
-  <div class="card" id="closed"></div>
+  <!-- STORICO -->
+  <section class="reveal">
+    <div class="sec-h"><div><h2>Storico.</h2><div class="sec-sub">Tutte le operazioni chiuse, dalla più recente.</div></div></div>
+    <div class="card list" id="closed"></div>
+  </section>
 
   <p class="warn">Strumento statistico, non consulenza finanziaria. I segnali non garantiscono profitti
   e la performance passata non anticipa quella futura. Breakout e rimbalzo sono strategie separate e i loro risultati sono contabilizzati a parte. Importi stimati per una posizione
@@ -137,7 +288,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="m-title">
     <h3 id="m-title">Vuoi chiudere questa operazione?</h3>
     <div class="small" id="m-body"></div>
-    <label class="lbl" for="m-price" style="display:block;margin-top:12px">Prezzo di chiusura ($)</label>
+    <label class="lbl" for="m-price" style="display:block;margin-top:16px">Prezzo di chiusura ($)</label>
     <input id="m-price" type="number" step="0.01" min="0" inputmode="decimal">
     <div id="m-net" class="small"></div>
     <div class="note">Questo registra la chiusura solo in questa dashboard, su questo dispositivo: la posizione
@@ -154,6 +305,7 @@ const eur = v => (v>=0?'+':'') + v.toFixed(0) + ' €';
 const usd = v => v.toFixed(2) + ' $';
 const cls = v => v>=0 ? 'up' : 'down';
 const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const DEF = { position_eur:1000, fx_fee_per_side:0.005, tax_rate:0.26, leverage:1, cfd:false,
   commission_per_side_eur:0.9, cfd_spread_pct:0.0015, cfd_markup_pct:6.4, cfd_benchmark_pct:4.0,
   ivafe_rate:0.002, est_hold_days:{breakout:28, rimbalzo:7}, max_hold_days:{breakout:20, rimbalzo:5} };
@@ -168,6 +320,9 @@ const sel = arr => FILTER === 'all' ? arr : arr.filter(s => stratOf(s) === FILTE
 const chip = s => '<span class="chip ' + stratOf(s) + '">' + STRAT[stratOf(s)].label + '</span>';
 const estDays = s => { const e = CFG.est_hold_days; return typeof e === 'object' ? (e[stratOf(s)] ?? 28) : (e || 28); };
 const maxHold = s => { const m = CFG.max_hold_days; return typeof m === 'object' ? m[stratOf(s)] : (m || null); };
+const btBadge = s => !s.backtest ? '' : (s.backtest.verdict === 'confermato'
+  ? '<span class="bt ok">✓ Confermato dal backtest</span>' : '<span class="bt no">Non confermato dal backtest</span>');
+const btWhy = s => s.backtest && s.backtest.why ? '<div class="btwhy">' + s.backtest.why.join(' · ') + '</div>' : '';
 const CANCEL = s => s.cancel_reason === 'gap_alto' ? 'gap troppo alto, non inseguire'
   : (stratOf(s) === 'breakout' ? 'falso breakout evitato' : 'rimbalzo non confermato');
 let CFG = DEF, DATA = null, LIVE = {};   // LIVE[sym] = {p, t, via}
@@ -184,6 +339,14 @@ function netDetail(entry, exit_, days) {
 }
 const netEst = (entry, exit_, days) => netDetail(entry, exit_, days).net;
 const daysHeld = s => Math.max(0, Math.round((Date.now() - new Date(s.entry_date)) / 86400000));
+
+/* ---------------- tema chiaro / scuro ---------------- */
+$('theme').addEventListener('click', () => {
+  const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('segnali-theme', t); } catch (e) {}
+  if (DATA) drawChart(chartPoints());
+});
 
 /* ---------------- chiusura manuale (salvata solo su questo dispositivo) ---------------- */
 const MKEY = 'segnali-manual';
@@ -213,6 +376,7 @@ function askClose(key) {
   $('m-price').value = currentPrice(s).toFixed(2);
   updateModalNet();
   $('modal').hidden = false;
+  setTimeout(() => $('m-price').focus(), 50);
 }
 function closeModal() { $('modal').hidden = true; CLOSING = null; }
 function doClose() {
@@ -236,40 +400,50 @@ function listRows(el, items, render, emptyText) {
   el.innerHTML = items.length ? items.map(render).join('') : '<div class="empty">'+emptyText+'</div>';
 }
 
+/* ---------------- grafico (area con gradiente) ---------------- */
 function drawChart(points) {
   const cv = $('chart'), dpr = window.devicePixelRatio || 1;
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W*dpr; cv.height = H*dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
   g.clearRect(0,0,W,H);
+  const txt = css('--chart-text'), grid = css('--chart-grid'), line = css('--chart-line');
+  const font = '12px ' + css('--font');
   if (points.length === 0) {
-    g.fillStyle = '#8b9bab'; g.font = '14px system-ui'; g.textAlign = 'center';
+    g.fillStyle = txt; g.font = '15px ' + css('--font'); g.textAlign = 'center';
     g.fillText('Il grafico comparirà alla prima operazione chiusa', W/2, H/2);
     return;
   }
   const vals = [0, ...points.map(p => p.v)];
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi-lo)*0.15 || 10;
-  const y0 = lo-pad, y1 = hi+pad, L = 44, R = 10, T = 10, B = 22;
+  const y0 = lo-pad, y1 = hi+pad, L = 50, R = 12, T = 14, B = 26;
   const X = i => L + (W-L-R) * (vals.length<=2 ? i : i/(vals.length-1));
   const Y = v => T + (H-T-B) * (1 - (v-y0)/(y1-y0));
-  g.strokeStyle = '#243140'; g.fillStyle = '#8b9bab'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.strokeStyle = grid; g.fillStyle = txt; g.font = font; g.textAlign = 'right'; g.lineWidth = 1;
   for (let k=0;k<=4;k++) {
-    const v = y0 + (y1-y0)*k/4, y = Y(v);
+    const v = y0 + (y1-y0)*k/4, y = Math.round(Y(v)) + .5;
     g.beginPath(); g.moveTo(L,y); g.lineTo(W-R,y); g.stroke();
-    g.fillText(v.toFixed(0), L-6, y+4);
+    g.fillText(v.toFixed(0) + ' €', L-8, y+4);
   }
-  g.strokeStyle = '#8b9bab'; g.setLineDash([4,4]);
+  g.strokeStyle = txt; g.setLineDash([3,4]);
   g.beginPath(); g.moveTo(L,Y(0)); g.lineTo(W-R,Y(0)); g.stroke(); g.setLineDash([]);
-  g.strokeStyle = '#4c9be8'; g.lineWidth = 2; g.beginPath();
+  // area sotto la curva
+  const grad = g.createLinearGradient(0, T, 0, H-B);
+  grad.addColorStop(0, css('--chart-fill')); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.beginPath(); vals.forEach((v,i) => i ? g.lineTo(X(i),Y(v)) : g.moveTo(X(i),Y(v)));
+  g.lineTo(X(vals.length-1), Y(0)); g.lineTo(X(0), Y(0)); g.closePath(); g.fillStyle = grad; g.fill();
+  // linea
+  g.strokeStyle = line; g.lineWidth = 2.5; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
   vals.forEach((v,i) => i ? g.lineTo(X(i),Y(v)) : g.moveTo(X(i),Y(v))); g.stroke();
   points.forEach((p,i) => {
-    g.fillStyle = p.r >= 0 ? '#3fb68b' : '#e5534b';
-    g.beginPath(); g.arc(X(i+1), Y(p.v), 4, 0, 7); g.fill();
+    g.fillStyle = css('--surface'); g.beginPath(); g.arc(X(i+1), Y(p.v), 5.5, 0, 7); g.fill();
+    g.fillStyle = p.r >= 0 ? css('--up') : css('--down');
+    g.beginPath(); g.arc(X(i+1), Y(p.v), 3.8, 0, 7); g.fill();
   });
-  g.fillStyle = '#8b9bab'; g.textAlign = 'center';
-  g.fillText(points[0].d, Math.max(L+20, X(1)), H-6);
-  if (points.length > 1) g.fillText(points[points.length-1].d, X(points.length)-20, H-6);
+  g.fillStyle = txt; g.font = font; g.textAlign = 'center';
+  g.fillText(points[0].d, Math.max(L+30, X(1)), H-6);
+  if (points.length > 1) g.fillText(points[points.length-1].d, Math.min(W-R-34, X(points.length)), H-6);
 }
 
 /* ---------------- prezzi live ---------------- */
@@ -298,7 +472,6 @@ async function getQuote(sym) {
   }
   return null;
 }
-
 function fillPosition(s) {
   const el = document.querySelector('.pos[data-sym="'+s.symbol+'"]');
   if (!el) return;
@@ -307,24 +480,22 @@ function fillPosition(s) {
   const chg = (price/s.entry - 1) * 100;
   const net = netEst(s.entry, price, daysHeld(s));
   el.querySelector('.price').textContent = usd(price);
-  el.querySelector('.tag').textContent = q ? 'live' : 'ultima chiusura';
+  const tg = el.querySelector('.tag'); tg.textContent = q ? 'live' : 'ultima chiusura'; tg.className = 'tag' + (q ? ' live' : '');
   const pc = el.querySelector('.pc'); pc.textContent = (chg>=0?'+':'') + chg.toFixed(2) + '%'; pc.className = 'pc ' + cls(chg);
-  const nt = el.querySelector('.nt'); nt.textContent = eur(net) + ' netto se chiudi ora'; nt.className = 'nt small ' + cls(net);
+  const nt = el.querySelector('.nt'); nt.textContent = eur(net) + ' netto se chiudi ora'; nt.className = 'nt ' + cls(net);
   const span = s.target - s.stop;
   const pos = Math.max(0, Math.min(1, (price - s.stop)/span));
   el.querySelector('.mk').style.left = (pos*100) + '%';
-  el.querySelector('.qt').textContent = q && q.t ? 'quotazione delle ' + new Date(q.t).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) : '';
+  el.querySelector('.qt').textContent = q && q.t ? 'Quotazione delle ' + new Date(q.t).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) : '';
 }
-
 function fillPending(s) {
   const el = document.querySelector('.pend[data-sym="'+s.symbol+'"]');
   if (!el) return;
   const q = LIVE[s.symbol];
   if (!q) { el.textContent = ''; return; }
   const chg = (q.p/s.ref_price - 1) * 100;
-  el.innerHTML = 'ora <b>' + usd(q.p) + '</b> <span class="' + cls(chg) + '">(' + (chg>=0?'+':'') + chg.toFixed(2) + '% dal riferimento)</span>';
+  el.innerHTML = 'Ora <b>' + usd(q.p) + '</b> <span class="' + cls(chg) + '">(' + (chg>=0?'+':'') + chg.toFixed(2) + '% dal riferimento)</span>';
 }
-
 async function refreshLive() {
   if (!DATA) return;
   const syms = [...new Set([...view(DATA).open, ...DATA.pending].map(s => s.symbol))];
@@ -348,7 +519,61 @@ function chartPoints() {
   return sel(view(DATA).closed).sort((a,b) => a.exit_date.localeCompare(b.exit_date))
     .map(x => ({ d:x.exit_date, r:x.result_net, v:(cum += x.result_net) }));
 }
-
+function renderMarket(d) {
+  const mk = d.market, el = $('mkt');
+  if (!mk) { el.textContent = 'Mercato: -'; el.className = 'mkt'; $('marketinfo').textContent = 'Nessun dato sul mercato.'; return; }
+  const gap = mk.gap_pct != null ? mk.gap_pct : (mk.sma200 ? (mk.close/mk.sma200 - 1)*100 : 0);
+  const tol = mk.tolerance_pct || {};
+  const tolFor = n => tol[n] != null ? tol[n] : 0;
+  const names = FILTER === 'all' ? ['breakout','rimbalzo'] : [FILTER];
+  const active = names.filter(n => gap > -tolFor(n));
+  const ok = active.length > 0;
+  el.innerHTML = 'QQQ <b>' + (gap>=0?'+':'') + gap.toFixed(1) + '%</b> vs SMA200';
+  el.className = 'mkt ' + (mk.ok ? 'ok' : (ok ? '' : 'ko'));
+  $('market-ic').className = 'ic ' + (mk.ok ? 'ok' : (ok ? '' : 'ko'));
+  const t = Math.max(...names.map(tolFor));
+  $('marketinfo').innerHTML = mk.ok
+    ? '<b>Mercato in trend rialzista</b><small>QQQ ' + mk.close + ' $ sopra la media a 200 giorni (' + mk.sma200 + ' $) · dati del ' + mk.date + '</small>'
+    : (ok ? '<b>Mercato poco sotto la media a 200 giorni: segnali ammessi con tolleranza ' + t + '%</b>'
+          : '<b>QQQ sotto la media a 200 giorni: niente nuovi segnali</b>')
+      + '<small>QQQ ' + mk.close + ' $ · SMA200 ' + mk.sma200 + ' $ · distanza ' + gap.toFixed(2) + '%' + (t ? ' · soglia −' + t + '%' : '') + ' · dati del ' + mk.date + '</small>';
+}
+function renderFunnel(d) {
+  const f = d.funnel || {}, names = (FILTER === 'all' ? ['breakout','rimbalzo'] : [FILTER]).filter(n => f[n]);
+  const rows = names.filter(n => f[n].status === 'ok' && (f[n].top || []).length);
+  if (!rows.length) { $('funnel-row').hidden = true; return; }
+  $('funnel-row').hidden = false;
+  $('funnelhead').innerHTML = '<b>Filtri più selettivi nell\'ultima scansione</b><small>' +
+    names.map(n => STRAT[n].label + ': ' + (f[n].status === 'mercato' ? 'bloccata dal mercato' : (f[n].found || 0) + ' segnali trovati')).join(' · ') + '</small>';
+  $('funnel').innerHTML = rows.map(n => {
+    const top = f[n].top, mx = Math.max(...top.map(t => t[1]));
+    return (names.length > 1 ? '<div class="small" style="margin-top:6px;font-weight:600">' + STRAT[n].label + '</div>' : '') +
+      top.map(([k, v]) => '<div class="fbar"><span>' + k + '</span><div class="tr"><span style="width:' + (100*v/mx) + '%"></span></div><span class="n">' + v + '</span></div>').join('');
+  }).join('');
+}
+function renderBacktest(d) {
+  const bt = d.backtest;
+  if (!bt) { $('btwrap').style.display = 'none'; return; }
+  $('btwrap').style.display = '';
+  const r = bt.rules || {};
+  $('btsub').textContent = 'Simulazione sullo storico' + (bt.from ? ' dal ' + bt.from : '') + (bt.date ? ' al ' + bt.date : '') +
+    ', con le stesse regole dal vivo. Un segnale è confermato se la strategia ha almeno ' + (r.min_trades ?? 30) +
+    ' operazioni simulate in attivo e il titolo non è in perdita sui suoi precedenti.';
+  const names = FILTER === 'all' ? ['breakout','rimbalzo'] : [FILTER];
+  $('btcards').innerHTML = names.filter(n => bt[n]).map(n => { const x = bt[n];
+    const good = x.n >= (r.min_trades ?? 30) && x.avg > (r.min_avg_net_eur ?? 0) && (x.pf == null || x.pf >= (r.min_profit_factor ?? 1));
+    return `<div class="card"><div><span class="tick">${STRAT[n].label}</span><span class="bt ${good ? 'ok' : 'no'}">${good ? '✓ Strategia in attivo' : 'Strategia non confermata'}</span></div>
+      <div class="vals">
+        <div>Operazioni simulate <b>${x.n}</b></div><div>Vittorie <b>${x.n ? x.win + '%' : '-'}</b></div>
+        <div>Netto medio <b class="${x.n ? cls(x.avg) : ''}">${x.n ? eur(x.avg) : '-'}</b></div><div>Profit factor <b>${x.pf ?? '-'}</b></div>
+        <div>Max drawdown <b class="${x.mdd < 0 ? 'down' : ''}">${x.n ? eur(x.mdd) : '-'}</b></div><div>Verdetto <b>${x.verdict}</b></div>
+      </div></div>`; }).join('');
+  const st = d.stats || {}, c = st.bt_confermato || {n:0}, nc = st.bt_non_confermato || {n:0};
+  const line = (lbl, x) => '<div class="note-row"><div class="ic ' + (lbl.startsWith('Con') ? 'ok' : '') + '">' + (lbl.startsWith('Con') ? '✓' : '–') + '</div><div class="tx"><b>' + lbl + ': ' +
+    (x.n ? x.n + ' operazioni reali, vittorie ' + x.win + '%, netto medio ' + eur(x.avg) : 'nessuna operazione chiusa') + '</b></div></div>';
+  $('btlive').innerHTML = '<div class="small" style="font-weight:600">Il verdetto funziona? Risultati reali dei segnali, divisi per esito del backtest</div>' +
+    line('Confermati dal backtest', c) + line('Non confermati dal backtest', nc);
+}
 function render(d) {
   DATA = d; CFG = Object.assign({}, DEF, d.config || {});
   const V = view(d);
@@ -357,7 +582,7 @@ function render(d) {
   const net = closed.reduce((s,x) => s + x.result_net, 0);
   const wins = closed.filter(x => x.result_net > 0).length;
   const tax = closed.reduce((s,x) => s + (x.tax||0), 0);
-  $('s-net').textContent = eur(net); $('s-net').className = 'big ' + (closed.length ? cls(net) : '');
+  $('s-net').textContent = eur(net); $('s-net').className = 'hero-num ' + (closed.length ? cls(net) : '');
   $('s-n').textContent = closed.length;
   $('s-win').textContent = closed.length ? Math.round(100*wins/closed.length) + '%' : '-';
   $('s-tax').textContent = tax.toFixed(0) + ' €';
@@ -368,22 +593,24 @@ function render(d) {
   const z = 1.96, ph = n ? wins/n : 0, dn = 1 + z*z/n, ctr = (ph + z*z/(2*n))/dn, hw = z*Math.sqrt(ph*(1-ph)/n + z*z/(4*n*n))/dn;
   $('s-avg').textContent = n ? eur(net/n) : '-'; $('s-avg').className = 'big ' + (n ? cls(net/n) : '');
   $('s-pf').textContent = n && lossT > 0 ? (gain/lossT).toFixed(2) : '-';
-  $('s-mdd').textContent = n ? eur(mdd) : '-';
-  $('s-ci').textContent = n ? 'intervallo 95%: ' + Math.round(100*Math.max(0,ctr-hw)) + '-' + Math.round(100*Math.min(1,ctr+hw)) + '%' : '';
+  $('s-mdd').textContent = n ? eur(mdd) : '-'; $('s-mdd').className = 'big ' + (n && mdd < 0 ? 'down' : '');
+  $('s-ci').textContent = n ? 'Intervallo 95%: ' + Math.round(100*Math.max(0,ctr-hw)) + '–' + Math.round(100*Math.min(1,ctr+hw)) + '%' : '';
   const sv = (d.stats || {})[FILTER];
-  $('verdict').innerHTML = sv && sv.n ? 'Verdetto statistico: <b>' + sv.verdict + '</b>' + (sv.be_win ? ' · per il pareggio serve vincere il ' + Math.round(sv.be_win) + '% delle volte' : '') : '';
-  const mk = d.market;
-  $('mkt').textContent = mk ? (mk.ok ? 'QQQ sopra la media 200 gg' : 'QQQ sotto la media 200 gg: niente nuovi segnali') : 'mercato: -';
-  $('mkt').className = 'mkt ' + (mk ? (mk.ok ? 'ok' : 'ko') : '');
+  $('verdict').innerHTML = sv && sv.n
+    ? '<b>Verdetto statistico: ' + sv.verdict + '</b><small>' + sv.n + ' operazioni chiuse' + (sv.n < 30 ? ' · ne servono almeno 30 per un giudizio affidabile' : '') + (sv.be_win ? ' · per il pareggio serve vincere il ' + Math.round(sv.be_win) + '% delle volte' : '') + '</small>'
+    : '<b>Verdetto statistico: nessun dato</b><small>Comparirà dopo le prime operazioni chiuse.</small>';
+  renderMarket(d);
+  renderFunnel(d);
+  renderBacktest(d);
   const ql = d.quality || [];
-  $('quality').textContent = ql.length ? 'Dati scartati dai controlli di qualità (' + ql.length + '): ' + ql.slice(0,4).map(q => q.symbol + ' (' + q.reason + ')').join(', ') + (ql.length > 4 ? '...' : '') : '';
-  $('upd').textContent = d.updated ? 'Ultima scansione: ' + new Date(d.updated).toLocaleString('it-IT') : 'Nessuna scansione ancora eseguita';
+  $('quality-row').hidden = !ql.length;
+  $('quality').innerHTML = ql.length ? '<b>Dati scartati dai controlli di qualità (' + ql.length + ')</b><small>' + ql.map(q => q.symbol + ' (' + q.reason + ')').join(', ') + '</small>' : '';
+  $('upd').textContent = d.updated ? 'Ultima scansione: ' + new Date(d.updated).toLocaleString('it-IT', {weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}) : 'Nessuna scansione ancora eseguita';
   $('stratinfo').textContent = FILTER === 'all' ? 'Due strategie indipendenti: breakout (settimane) e rimbalzo (max 1 settimana).' : STRAT[FILTER].info;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.f === FILTER));
-
   const nb = cancelled.filter(s => stratOf(s) === 'breakout' && s.cancel_reason === 'sotto_livello').length;
-  $('avoided').textContent = nb ? 'Falsi breakout evitati dal controllo all\'apertura: ' + nb : '';
-
+  $('avoided-row').hidden = !nb;
+  $('avoided').innerHTML = nb ? '<b>Falsi breakout evitati dal controllo all\'apertura: ' + nb + '</b>' : '';
   drawChart(chartPoints());
 
   listRows($('open'), open, s => {
@@ -391,13 +618,13 @@ function render(d) {
     const mh = maxHold(s);
     return `<div class="pos" data-sym="${s.symbol}">
       <div class="head">
-        <div><span class="tick">${s.symbol}</span>${chip(s)}<span class="tag">...</span>
-          <div class="small">Acquisto del ${s.entry_date} a ${usd(s.entry)}${mh ? ' · giorno ' + (s.bars_held || 1) + ' di ' + mh : ''}</div></div>
+        <div><span class="tick">${s.symbol}</span>${chip(s)}<span class="tag">...</span>${btBadge(s)}
+          <div class="small" style="margin-top:4px">Acquisto del ${s.entry_date} a ${usd(s.entry)}${mh ? ' · giorno ' + (s.bars_held || 1) + ' di ' + mh : ''}</div></div>
         <div class="right"><div class="price">-</div>
-          <div class="pc small">-</div></div>
+          <div class="pc">-</div></div>
       </div>
-      <div class="nt small"></div>
-      ${s.fail_alerted ? `<div class="small down" style="margin-top:4px">Ha chiuso sotto il livello di breakout: esci domani all'apertura</div>` : ''}
+      <div class="nt"></div>
+      ${s.fail_alerted ? `<div class="alert">Ha chiuso sotto il livello di breakout: esci domani all'apertura</div>` : ''}
       <div class="bar"><span class="en" style="left:${enPct}%"></span><span class="mk" style="left:${enPct}%"></span></div>
       <div class="scale"><span>Stop ${usd(s.stop)}</span><span>Obiettivo ${usd(s.target)}</span></div>
       <div class="vals">
@@ -406,23 +633,26 @@ function render(d) {
         <div>ATR (volatilità) <b>${s.atr}</b></div>
         <div>Se stop <b class="down">${eur(netEst(s.entry, s.stop, estDays(s)))}</b></div>
         <div>RSI al segnale <b>${s.rsi}</b></div>
-        <div>Costi <b>${CFG.cfd || CFG.leverage > 1 ? 'CFD: interessi notturni' : 'azioni reali: no interessi'}</b></div>
+        <div>Costi <b>${CFG.cfd || CFG.leverage > 1 ? 'CFD: interessi notturni' : 'azioni reali'}</b></div>
       </div>
-      <div class="small qt" style="margin-top:6px"></div>
+      <div class="small qt" style="margin-top:10px"></div>
       <button type="button" class="closebtn" data-act="close" data-key="${keyOf(s)}">Chiudi operazione</button>
     </div>`;
   }, 'Nessuna operazione aperta.');
+  if (!open.length) $('open').innerHTML = '<div class="card"><div class="empty">Nessuna operazione aperta.</div></div>';
   open.forEach(fillPosition);
 
   listRows($('pending'), pending, s => `
-    <div class="row"><div><div class="tick">${s.symbol}${chip(s)}</div>
-      <div class="small">Rif. ${s.ref_price} $ · RSI ${s.rsi} · volumi x${s.vol_ratio}</div>
+    <div class="row"><div><div class="tick">${s.symbol}${chip(s)}${btBadge(s)}</div>
+      ${btWhy(s)}
+      <div class="small" style="margin-top:2px">Rif. ${s.ref_price} $ · RSI ${s.rsi} · volumi x${s.vol_ratio}</div>
       ${s.entry_min ? `<div class="rule">Compra solo se apre tra ${s.entry_min} e ${s.entry_max} $</div>` : ''}
-      <div class="small">Obiettivo ${s.target} $ · Stop ${s.stop} $</div>
-      ${(s.why || []).length ? `<div class="why">${s.why.join(' · ')}</div>` : ''}
+      <div class="small" style="margin-top:4px">Obiettivo ${s.target} $ · Stop ${s.stop} $</div>
+      ${(s.why || []).length ? `<div class="why">${s.why.map(w => '<span>' + w + '</span>').join('')}</div>` : ''}
       <div class="small pend" data-sym="${s.symbol}"></div></div>
-      <div class="right"><div class="${cls(s.est_profit_net)}">${eur(s.est_profit_net)}</div>
-      <div class="small">stima netta</div></div></div>`, 'Nessun nuovo segnale.');
+      <div class="right"><div class="amt ${cls(s.est_profit_net)}">${eur(s.est_profit_net)}</div>
+      <div class="small">stima netta</div>
+      ${s.est_loss_net != null ? `<div class="small down" style="margin-top:4px">${eur(s.est_loss_net)} se stop</div>` : ''}</div></div>`, 'Nessun nuovo segnale.');
 
   $('cancwrap').style.display = cancelled.length ? '' : 'none';
   listRows($('cancelled'), [...cancelled].reverse().slice(0, 10), s => `
@@ -431,17 +661,18 @@ function render(d) {
       <div class="right small">aperto a ${s.open} $<br>livello ${s.entry_min} $</div></div>`, '');
 
   listRows($('closed'), [...closed].reverse(), s => `
-    <div class="row"><div><div class="tick">${s.symbol}${chip(s)}</div>
-      <div class="small">${s.entry_date} → ${s.exit_date} · ${s.manual ? 'chiusa manualmente' : (REASON[s.reason] || s.reason)}</div>
-      <div class="small">${s.entry} $ → ${s.exit} $</div>
-      ${s.manual ? `<button type="button" class="linkbtn" data-act="restore" data-key="${keyOf(s)}">annulla chiusura manuale</button>` : ''}</div>
-      <div class="right"><div class="${cls(s.result_net)}">${eur(s.result_net)}</div>
+    <div class="row"><div><div class="tick">${s.symbol}${chip(s)}${btBadge(s)}</div>
+      <div class="small" style="margin-top:2px">${s.entry_date} → ${s.exit_date} · ${s.manual ? 'chiusa manualmente' : (REASON[s.reason] || s.reason)}</div>
+      <div class="small">${s.entry} $ → ${s.exit} $${s.days_held != null ? ' · ' + s.days_held + ' gg' : ''}${s.fees != null ? ' · costi ' + s.fees.toFixed(2) + ' €' : ''}</div>
+      ${s.manual ? `<button type="button" class="linkbtn" data-act="restore" data-key="${keyOf(s)}">Annulla chiusura manuale</button>` : ''}</div>
+      <div class="right"><div class="amt ${cls(s.result_net)}">${eur(s.result_net)}</div>
       <div class="small">netto</div></div></div>`, 'Ancora nessuna operazione chiusa.');
   Object.keys(LIVE).length && pending.forEach(fillPending);
 }
 
 fetch('data.json?' + Date.now()).then(r => r.json()).catch(() => ({pending:[],open:[],closed:[],cancelled:[],updated:null}))
   .then(d => { render(d); refreshLive(); });
+
 window.addEventListener('resize', () => DATA && drawChart(chartPoints()));
 $('refresh').addEventListener('click', refreshLive);
 document.addEventListener('click', e => {
@@ -463,6 +694,11 @@ $('tabs').addEventListener('click', e => {
 });
 setInterval(() => { if (document.visibilityState === 'visible') refreshLive(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshLive(); });
+
+// comparsa morbida delle sezioni durante lo scorrimento
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { threshold:.08 }) : null;
+document.querySelectorAll('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

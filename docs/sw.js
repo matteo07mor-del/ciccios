@@ -1,10 +1,11 @@
 // Service worker minimo: rete per prima (così gli aggiornamenti si vedono subito),
 // cache come ripiego se sei offline. Le richieste verso altri siti (prezzi live) non sono toccate.
-const CACHE = 'segnali-v2';
+const CACHE = 'segnali-v3';   // nuova versione: forza il caricamento della nuova grafica
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+  // se un file manca (es. icon.svg) l'installazione non fallisce
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));
   self.skipWaiting();
 });
 
@@ -18,8 +19,10 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request).then(resp => {
-      const copy = resp.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+      if (resp.ok) {
+        const copy = resp.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+      }
       return resp;
     }).catch(() => caches.match(e.request))
   );
