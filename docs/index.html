@@ -3,34 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#2a0f4f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
+<link rel="preload" as="image" href="fluid-hero.webp">
 <title>Segnali Nasdaq</title>
 <style>
   /* ---------- tema chiaro (default) ---------- */
   :root {
-    --bg:#f5f5f7; --surface:#ffffff; --surface-2:#fbfbfd; --text:#1d1d1f; --mute:#6e6e73; --faint:#86868b;
-    --line:rgba(0,0,0,.08); --track:#e8e8ed; --accent:#0071e3;
+    --bg:#f6f4fa; --surface:#ffffff; --text:#1d1d1f; --mute:#6e6e73; --faint:#8a8794;
+    --line:rgba(40,10,80,.09); --track:#ebe7f2; --accent:#6f2fd6; --gold:#f2b705;
     --up:#1a9e4b; --down:#e0362c; --up-bg:rgba(52,199,89,.12); --down-bg:rgba(255,59,48,.10);
-    --bo:#0071e3; --re:#d9730d; --bo-bg:rgba(0,113,227,.10); --re-bg:rgba(255,149,0,.13);
-    --nav:rgba(245,245,247,.72); --shadow:0 2px 6px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.06);
-    --chart-line:#0071e3; --chart-fill:rgba(0,113,227,.14); --chart-grid:rgba(0,0,0,.07); --chart-text:#86868b;
+    --bo:#6f2fd6; --re:#b07a00; --bo-bg:rgba(111,47,214,.11); --re-bg:rgba(242,183,5,.18);
+    --nav:rgba(246,244,250,.72); --shadow:0 2px 6px rgba(40,10,80,.04), 0 12px 32px rgba(40,10,80,.07);
+    --chart-line:#6f2fd6; --chart-fill:rgba(111,47,214,.16); --chart-grid:rgba(0,0,0,.07); --chart-text:#8a8794;
     --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI Variable Display","Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
-    --num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",Inter,Roboto,sans-serif;
-    --r-lg:22px; --r-md:16px; --r-sm:10px;
+    --r-lg:22px; --r-sm:10px;
     color-scheme:light;
   }
   /* ---------- tema scuro ---------- */
   :root[data-theme="dark"] {
-    --bg:#000000; --surface:#1c1c1e; --surface-2:#232326; --text:#f5f5f7; --mute:#a1a1a6; --faint:#8e8e93;
-    --line:rgba(255,255,255,.09); --track:#2c2c2e; --accent:#2997ff;
+    --bg:#0b0712; --surface:#1a1522; --text:#f5f3f9; --mute:#a9a3b5; --faint:#8e879b;
+    --line:rgba(255,255,255,.09); --track:#2b2436; --accent:#a77bff; --gold:#ffc83d;
     --up:#30d158; --down:#ff453a; --up-bg:rgba(48,209,88,.14); --down-bg:rgba(255,69,58,.14);
-    --bo:#2997ff; --re:#ff9f0a; --bo-bg:rgba(41,151,255,.16); --re-bg:rgba(255,159,10,.16);
-    --nav:rgba(22,22,23,.72); --shadow:0 0 0 1px rgba(255,255,255,.04);
-    --chart-line:#2997ff; --chart-fill:rgba(41,151,255,.18); --chart-grid:rgba(255,255,255,.08); --chart-text:#8e8e93;
+    --bo:#b18cff; --re:#ffc83d; --bo-bg:rgba(167,123,255,.17); --re-bg:rgba(255,200,61,.16);
+    --nav:rgba(18,12,26,.72); --shadow:0 0 0 1px rgba(255,255,255,.05);
+    --chart-line:#b18cff; --chart-fill:rgba(167,123,255,.22); --chart-grid:rgba(255,255,255,.08); --chart-text:#8e879b;
     color-scheme:dark;
   }
   * { box-sizing:border-box; }
@@ -45,7 +44,7 @@
          -webkit-backdrop-filter:saturate(180%) blur(20px); border-bottom:1px solid var(--line); padding-top:env(safe-area-inset-top); }
   .nav-in { max-width:1024px; margin:0 auto; height:52px; padding:0 22px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .brand { white-space:nowrap; font-weight:600; font-size:19px; letter-spacing:-.02em; display:flex; align-items:center; gap:9px; }
-  .brand i { width:22px; height:22px; border-radius:6px; background:linear-gradient(135deg,var(--bo),#5ac8fa 55%,var(--re)); display:inline-block; }
+  .brand i { width:24px; height:24px; border-radius:7px; background:url(fluid-hero.webp) center/cover; display:inline-block; box-shadow:0 0 0 1px var(--line); }
   .nav-r { display:flex; align-items:center; gap:10px; }
   .iconbtn { width:34px; height:34px; border-radius:50%; border:0; background:transparent; color:var(--text); cursor:pointer; display:grid; place-items:center; }
   .iconbtn:hover { background:var(--track); }
@@ -53,17 +52,24 @@
 
   main { max-width:1024px; margin:0 auto; padding:0 22px 64px; }
 
-  /* ---------- hero ---------- */
-  .hero { text-align:center; padding:56px 0 34px; }
-  .eyebrow { font-size:15px; font-weight:600; color:var(--mute); letter-spacing:-.01em; }
-  .hero-num { font:700 clamp(54px,11vw,96px)/1.03 var(--num); letter-spacing:-.045em; margin:6px 0 8px; font-variant-numeric:tabular-nums; }
-  .hero-sub { color:var(--mute); font-size:17px; }
-  .seg { display:inline-flex; margin-top:26px; padding:3px; border-radius:999px; background:var(--track); gap:2px; }
-  .seg button { border:0; background:transparent; color:var(--text); font-size:14px; font-weight:500; padding:8px 20px; border-radius:999px; cursor:pointer; transition:all .25s; }
-  .seg button.on { background:var(--surface); box-shadow:0 1px 3px rgba(0,0,0,.12), 0 3px 10px rgba(0,0,0,.06); font-weight:600; }
-  :root[data-theme="dark"] .seg button.on { background:#3a3a3c; }
-  .seg button[data-f="breakout"].on { color:var(--bo); } .seg button[data-f="rimbalzo"].on { color:var(--re); }
-  .stratinfo { color:var(--mute); font-size:15px; max-width:560px; margin:14px auto 0; }
+  /* ---------- hero con immagine fluida ---------- */
+  .hero { position:relative; overflow:hidden; text-align:center; color:#fff; margin:22px 0 0; border-radius:28px;
+          padding:58px 22px 40px; isolation:isolate; box-shadow:0 20px 50px rgba(60,20,110,.25); }
+  .hero::before { content:""; position:absolute; inset:-6%; z-index:-2; background:url(fluid-hero.webp) center/cover;
+                  animation:drift 40s ease-in-out infinite alternate; }
+  .hero::after { content:""; position:absolute; inset:0; z-index:-1;
+                 background:radial-gradient(ellipse at center, rgba(20,6,40,.58) 0%, rgba(20,6,40,.72) 60%, rgba(14,4,28,.85) 100%); }
+  @keyframes drift { from { transform:scale(1.04) translate(0,0); } to { transform:scale(1.12) translate(-2%,1.5%); } }
+  .eyebrow { font-size:15px; font-weight:600; color:rgba(255,255,255,.78); letter-spacing:-.01em; }
+  .hero-num { font:700 clamp(54px,11vw,96px)/1.03 var(--font); letter-spacing:-.045em; margin:6px 0 8px; font-variant-numeric:tabular-nums; text-shadow:0 4px 30px rgba(0,0,0,.35); }
+  .hero-num.up { color:#7dffa6; } .hero-num.down { color:#ff8a80; }
+  .hero-sub { color:rgba(255,255,255,.78); font-size:17px; }
+  .seg { display:inline-flex; margin-top:26px; padding:3px; border-radius:999px; background:rgba(255,255,255,.16); gap:2px;
+         backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,.18); }
+  .seg button { border:0; background:transparent; color:#fff; font-size:14px; font-weight:500; padding:8px 20px; border-radius:999px; cursor:pointer; transition:all .25s; }
+  .seg button.on { background:#fff; color:#2a0f4f; font-weight:600; box-shadow:0 3px 10px rgba(0,0,0,.2); }
+  .seg button[data-f="rimbalzo"].on { background:var(--gold); color:#2a0f4f; }
+  .stratinfo { color:rgba(255,255,255,.8); font-size:15px; max-width:560px; margin:14px auto 0; }
 
   /* ---------- pill mercato ---------- */
   .mkt { font-size:13px; font-weight:600; padding:6px 12px; border-radius:999px; background:var(--track); color:var(--mute); white-space:nowrap; }
@@ -72,24 +78,33 @@
 
   /* ---------- sezioni ---------- */
   section { margin-top:56px; }
-  .sec-h { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:0 4px 16px; }
+  .sec-h { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:0 4px 16px; flex-wrap:wrap; }
   h2 { font-size:clamp(26px,4vw,34px); line-height:1.1; font-weight:700; letter-spacing:-.03em; margin:0; }
   .sec-sub { color:var(--mute); font-size:15px; margin-top:4px; }
   .card { background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:22px 24px; }
   .list { padding:4px 24px; }
 
+  /* ---------- banner con immagine (sezioni) ---------- */
+  .banner { position:relative; overflow:hidden; border-radius:var(--r-lg); padding:30px 26px; color:#fff; margin-bottom:16px; isolation:isolate; }
+  .banner::before { content:""; position:absolute; inset:0; z-index:-2; background:url(fluid-dark.webp) center/cover; transition:transform 1.2s cubic-bezier(.2,.8,.2,1); }
+  .banner:hover::before { transform:scale(1.05); }
+  .banner::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg, rgba(14,4,28,.82) 0%, rgba(14,4,28,.45) 70%, rgba(14,4,28,.2) 100%); }
+  .banner h2 { color:#fff; } .banner .sec-sub { color:rgba(255,255,255,.8); max-width:640px; }
+  .banner.alt::before { background-image:url(fluid-hero.webp); background-position:30% 70%; }
+
   /* ---------- tile statistiche ---------- */
   .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
   @media (min-width:720px){ .tiles { grid-template-columns:repeat(3,1fr); } }
-  .tile { background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:20px 22px; min-height:118px;
+  .tile { position:relative; overflow:hidden; background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:20px 22px; min-height:118px;
           display:flex; flex-direction:column; justify-content:space-between; }
+  .tile::before { content:""; position:absolute; left:0; top:0; right:0; height:4px; background:url(fluid-hero.webp) center/cover; opacity:.9; }
   .lbl { font-size:13px; font-weight:600; color:var(--mute); letter-spacing:-.005em; }
-  .big { font:700 clamp(28px,4.4vw,38px)/1.1 var(--num); letter-spacing:-.035em; font-variant-numeric:tabular-nums; margin-top:8px; }
+  .big { font:700 clamp(28px,4.4vw,38px)/1.1 var(--font); letter-spacing:-.035em; font-variant-numeric:tabular-nums; margin-top:8px; }
   .ci { font-size:12.5px; color:var(--faint); margin-top:4px; }
   .up { color:var(--up); } .down { color:var(--down); }
 
   /* ---------- riquadro informazioni ---------- */
-  .info { margin-top:14px; display:grid; gap:10px; }
+  .info { display:grid; gap:10px; }
   .note-row { display:flex; gap:12px; align-items:flex-start; font-size:15px; color:var(--text); }
   .note-row .ic { flex:none; width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:var(--track); color:var(--mute); font-size:14px; font-weight:700; }
   .note-row .ic.ok { background:var(--up-bg); color:var(--up); } .note-row .ic.ko { background:var(--down-bg); color:var(--down); } .note-row .ic.ac { background:var(--bo-bg); color:var(--bo); }
@@ -98,17 +113,15 @@
   .funnel { display:grid; gap:6px; margin-top:8px; }
   .fbar { display:grid; grid-template-columns:minmax(120px,210px) 1fr 38px; align-items:center; gap:10px; font-size:13px; color:var(--mute); }
   .fbar .tr { height:6px; border-radius:99px; background:var(--track); overflow:hidden; }
-  .fbar .tr span { display:block; height:100%; border-radius:99px; background:var(--faint); }
+  .fbar .tr span { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,var(--bo),var(--gold)); }
   .fbar .n { text-align:right; font-variant-numeric:tabular-nums; }
 
   /* ---------- grafico ---------- */
   canvas { width:100%; height:280px; display:block; }
 
   /* ---------- operazioni aperte ---------- */
-  .livebar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .btn { border:0; border-radius:999px; padding:9px 18px; font-size:14px; font-weight:500; cursor:pointer; background:var(--accent); color:#fff; transition:filter .2s, transform .1s; }
-  .btn:hover { filter:brightness(1.08); } .btn:active { transform:scale(.97); }
-  .btn.ghost { background:var(--track); color:var(--text); }
+  .btn { border:0; border-radius:999px; padding:9px 18px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:#fff; transition:filter .2s, transform .1s; }
+  .btn:hover { filter:brightness(1.1); } .btn:active { transform:scale(.97); }
   .livestatus { font-size:13.5px; color:var(--mute); margin:0 4px 14px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--faint); margin-right:7px; vertical-align:1px; }
   .dot.on { background:var(--up); box-shadow:0 0 0 4px var(--up-bg); } .dot.off { background:var(--down); }
@@ -118,13 +131,13 @@
   .pos .head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
   .tick { font-size:24px; font-weight:700; letter-spacing:-.03em; }
   .list .tick { font-size:19px; }
-  .price { white-space:nowrap; font:700 26px/1.1 var(--num); letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+  .price { white-space:nowrap; font:700 26px/1.1 var(--font); letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
   .right { text-align:right; font-variant-numeric:tabular-nums; }
   .small { font-size:13.5px; color:var(--mute); }
   .pc { font-size:15px; font-weight:600; }
   .nt { margin-top:10px; font-size:15px; font-weight:600; }
   .bar { position:relative; height:8px; border-radius:99px; margin:22px 0 8px;
-         background:linear-gradient(90deg, var(--down) 0%, var(--track) 42%, var(--track) 58%, var(--up) 100%); opacity:.95; }
+         background:linear-gradient(90deg, var(--down) 0%, var(--track) 42%, var(--track) 58%, var(--up) 100%); }
   .bar .mk { position:absolute; top:50%; width:18px; height:18px; border-radius:50%; background:var(--surface); border:3px solid var(--text);
              transform:translate(-50%,-50%); transition:left .5s cubic-bezier(.2,.8,.2,1); box-shadow:0 2px 6px rgba(0,0,0,.2); }
   .bar .en { position:absolute; top:-5px; width:2px; height:18px; border-radius:2px; background:var(--faint); transform:translateX(-1px); }
@@ -133,16 +146,14 @@
   .vals div { display:flex; justify-content:space-between; gap:8px; padding:7px 0; font-size:13.5px; color:var(--mute); border-bottom:1px solid var(--line); }
   .vals b { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
   .vals b.up { color:var(--up); } .vals b.down { color:var(--down); }
-  .chip, .tag { display:inline-block; white-space:nowrap; }
-  .chip { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; margin-left:8px; vertical-align:4px; letter-spacing:0; }
+  .chip, .tag, .bt { display:inline-block; white-space:nowrap; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; vertical-align:4px; letter-spacing:0; }
+  .chip { margin-left:8px; } .tag, .bt { margin-left:6px; }
   .chip.breakout { color:var(--bo); background:var(--bo-bg); } .chip.rimbalzo { color:var(--re); background:var(--re-bg); }
-  .tag { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--track); color:var(--mute); margin-left:6px; vertical-align:4px; }
-  .bt { display:inline-block; white-space:nowrap; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; margin-left:6px; vertical-align:4px; }
+  .tag { background:var(--track); color:var(--mute); } .tag.live { background:var(--up-bg); color:var(--up); }
   .bt.ok { background:var(--up-bg); color:var(--up); } .bt.no { background:var(--track); color:var(--mute); }
   .btwhy { font-size:12.5px; color:var(--mute); margin-top:6px; }
   .btgrid { display:grid; gap:14px; } @media (min-width:720px){ .btgrid { grid-template-columns:1fr 1fr; } }
   .btgrid .vals { margin-top:10px; }
-  .tag.live { background:var(--up-bg); color:var(--up); }
   .alert { margin-top:10px; padding:10px 14px; border-radius:var(--r-sm); background:var(--down-bg); color:var(--down); font-size:14px; font-weight:500; }
   .closebtn { margin-top:16px; width:100%; background:var(--track); color:var(--text); border:0; border-radius:999px; padding:11px; font-size:15px; font-weight:500; cursor:pointer; transition:all .2s; }
   .closebtn:hover { background:var(--down-bg); color:var(--down); }
@@ -151,7 +162,7 @@
   /* ---------- righe elenco ---------- */
   .row { display:flex; justify-content:space-between; gap:14px; padding:16px 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
   .row:last-child { border-bottom:0; }
-  .row .amt { font:700 19px var(--num); letter-spacing:-.02em; }
+  .row .amt { font:700 19px var(--font); letter-spacing:-.02em; }
   .why { font-size:13px; color:var(--mute); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; }
   .why span { background:var(--track); padding:3px 9px; border-radius:999px; }
   .rule { font-size:14px; font-weight:600; margin-top:8px; color:var(--accent); }
@@ -159,16 +170,16 @@
   .linkbtn { background:none; border:0; padding:0; margin-top:6px; color:var(--accent); font-size:13.5px; cursor:pointer; }
   .linkbtn:hover { text-decoration:underline; }
 
-  /* ---------- note legali ---------- */
-  .warn { font-size:12px; line-height:1.55; color:var(--faint); margin:64px 4px 0; padding-top:20px; border-top:1px solid var(--line); }
+  /* ---------- fascia finale + note legali ---------- */
+  .strip { height:120px; border-radius:var(--r-lg); margin-top:64px; background:url(fluid-dark.webp) center 40%/cover; box-shadow:var(--shadow); }
+  .warn { font-size:12px; line-height:1.55; color:var(--faint); margin:22px 4px 0; }
 
   /* ---------- finestra di chiusura ---------- */
-  .modal { position:fixed; inset:0; background:rgba(0,0,0,.4); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+  .modal { position:fixed; inset:0; background:rgba(14,4,28,.45); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
            display:flex; align-items:center; justify-content:center; padding:16px; z-index:10; animation:fade .2s; }
-  .modal[hidden] { display:none; }
   .dialog { background:var(--surface); border-radius:var(--r-lg); padding:26px; width:100%; max-width:400px; box-shadow:0 24px 60px rgba(0,0,0,.3); animation:pop .25s cubic-bezier(.2,.8,.2,1); }
   .dialog h3 { margin:0 0 10px; font-size:21px; font-weight:700; letter-spacing:-.02em; }
-  .dialog input { width:100%; margin:6px 0 10px; padding:13px 14px; font:600 19px var(--num); color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:12px; outline:none; }
+  .dialog input { width:100%; margin:6px 0 10px; padding:13px 14px; font:600 19px var(--font); color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:12px; outline:none; }
   .dialog input:focus { border-color:var(--accent); box-shadow:0 0 0 4px var(--bo-bg); }
   .dialog .note { font-size:13px; color:var(--mute); margin:12px 0 18px; }
   .dialog .actions { display:flex; gap:10px; }
@@ -181,7 +192,12 @@
   .reveal { opacity:0; transform:translateY(16px); transition:opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
   .reveal.in { opacity:1; transform:none; }
   @media (prefers-reduced-motion:reduce){ .reveal{ opacity:1; transform:none; transition:none; } * { animation:none !important; } }
-  @media (max-width:520px){ .brand { font-size:17px; } .mkt { font-size:12px; padding:5px 10px; } .tick { font-size:21px; } .price { font-size:22px; } .sec-h { flex-wrap:wrap; } .card, .pos, .tile { padding:18px; } .list { padding:2px 18px; } .vals { grid-template-columns:1fr; } .hero { padding-top:40px; } .nav-in, main { padding-left:16px; padding-right:16px; } }
+  @media (max-width:520px){
+    .brand { font-size:17px; } .mkt { font-size:12px; padding:5px 10px; } .tick { font-size:21px; } .price { font-size:22px; }
+    .card, .pos, .tile { padding:18px; } .list { padding:2px 18px; } .vals { grid-template-columns:1fr; }
+    .hero { padding:40px 16px 30px; border-radius:22px; } .banner { padding:24px 18px; }
+    .nav-in, main { padding-left:16px; padding-right:16px; }
+  }
 </style>
 <script>
   // applica il tema prima del rendering (niente lampo bianco)
@@ -217,8 +233,8 @@
     <div class="stratinfo" id="stratinfo"></div>
   </header>
 
-  <!-- STATISTICHE -->
-  <section class="reveal" style="margin-top:8px">
+  <!-- 6 CASELLE -->
+  <section class="reveal" style="margin-top:18px">
     <div class="tiles">
       <div class="tile"><div class="lbl">Operazioni chiuse</div><div class="big" id="s-n">-</div></div>
       <div class="tile"><div class="lbl">Vittorie</div><div><div class="big" id="s-win">-</div><div class="ci" id="s-ci"></div></div></div>
@@ -227,9 +243,23 @@
       <div class="tile"><div class="lbl">Max drawdown</div><div class="big" id="s-mdd">-</div></div>
       <div class="tile"><div class="lbl">Tasse pagate</div><div class="big" id="s-tax">-</div></div>
     </div>
+  </section>
+
+  <!-- APERTE (subito sotto le 6 caselle) -->
+  <section class="reveal" style="margin-top:40px">
+    <div class="sec-h">
+      <div><h2>Operazioni aperte.</h2><div class="sec-sub">Posizione tra stop e obiettivo, aggiornata in tempo reale.</div></div>
+      <button id="refresh" class="btn" type="button">Aggiorna ora</button>
+    </div>
+    <div class="livestatus" id="livestatus"><span class="dot"></span>Prezzi live: in attesa</div>
+    <div class="grid-pos" id="open"></div>
+  </section>
+
+  <!-- INFORMAZIONI -->
+  <section class="reveal" style="margin-top:40px">
     <div class="card info" id="infobox">
-      <div class="note-row" id="verdict-row"><div class="ic ac">σ</div><div class="tx" id="verdict"></div></div>
-      <div class="note-row" id="market-row"><div class="ic" id="market-ic">Q</div><div class="tx" id="marketinfo"></div></div>
+      <div class="note-row"><div class="ic ac">σ</div><div class="tx" id="verdict"></div></div>
+      <div class="note-row"><div class="ic" id="market-ic">Q</div><div class="tx" id="marketinfo"></div></div>
       <div class="note-row" id="funnel-row" hidden><div class="ic">≡</div><div class="tx" style="flex:1"><div id="funnelhead"></div><div class="funnel" id="funnel"></div></div></div>
       <div class="note-row" id="avoided-row" hidden><div class="ic ok">✓</div><div class="tx" id="avoided"></div></div>
       <div class="note-row" id="quality-row" hidden><div class="ic">!</div><div class="tx" id="quality"></div></div>
@@ -244,24 +274,14 @@
 
   <!-- BACKTEST -->
   <section class="reveal" id="btwrap" style="display:none">
-    <div class="sec-h"><div><h2>Backtest.</h2><div class="sec-sub" id="btsub"></div></div></div>
+    <div class="banner"><h2>Backtest.</h2><div class="sec-sub" id="btsub"></div></div>
     <div class="btgrid" id="btcards"></div>
     <div class="card info" id="btlive" style="margin-top:14px"></div>
   </section>
 
-  <!-- APERTE -->
-  <section class="reveal">
-    <div class="sec-h">
-      <div><h2>Operazioni aperte.</h2><div class="sec-sub">Posizione tra stop e obiettivo, aggiornata in tempo reale.</div></div>
-      <div class="livebar"><button id="refresh" class="btn" type="button">Aggiorna ora</button></div>
-    </div>
-    <div class="livestatus" id="livestatus"><span class="dot"></span>Prezzi live: in attesa</div>
-    <div class="grid-pos" id="open"></div>
-  </section>
-
   <!-- DA COMPRARE -->
   <section class="reveal">
-    <div class="sec-h"><div><h2>Da comprare domani.</h2><div class="sec-sub">Valido solo se l'apertura cade nella fascia indicata.</div></div></div>
+    <div class="banner alt"><h2>Da comprare domani.</h2><div class="sec-sub">Valido solo se l'apertura cade nella fascia indicata.</div></div>
     <div class="card list" id="pending"></div>
   </section>
 
@@ -277,6 +297,7 @@
     <div class="card list" id="closed"></div>
   </section>
 
+  <div class="strip" aria-hidden="true"></div>
   <p class="warn">Strumento statistico, non consulenza finanziaria. I segnali non garantiscono profitti
   e la performance passata non anticipa quella futura. Breakout e rimbalzo sono strategie separate e i loro risultati sono contabilizzati a parte. Importi stimati per una posizione
   fissa, con tasse 26%, cambio, commissioni e (se CFD o leva) interessi notturni eToro; il
@@ -318,11 +339,11 @@ let FILTER = 'all';
 try { FILTER = localStorage.getItem('segnali-filter') || 'all'; } catch (e) {}
 const sel = arr => FILTER === 'all' ? arr : arr.filter(s => stratOf(s) === FILTER);
 const chip = s => '<span class="chip ' + stratOf(s) + '">' + STRAT[stratOf(s)].label + '</span>';
-const estDays = s => { const e = CFG.est_hold_days; return typeof e === 'object' ? (e[stratOf(s)] ?? 28) : (e || 28); };
-const maxHold = s => { const m = CFG.max_hold_days; return typeof m === 'object' ? m[stratOf(s)] : (m || null); };
 const btBadge = s => !s.backtest ? '' : (s.backtest.verdict === 'confermato'
   ? '<span class="bt ok">✓ Confermato dal backtest</span>' : '<span class="bt no">Non confermato dal backtest</span>');
 const btWhy = s => s.backtest && s.backtest.why ? '<div class="btwhy">' + s.backtest.why.join(' · ') + '</div>' : '';
+const estDays = s => { const e = CFG.est_hold_days; return typeof e === 'object' ? (e[stratOf(s)] ?? 28) : (e || 28); };
+const maxHold = s => { const m = CFG.max_hold_days; return typeof m === 'object' ? m[stratOf(s)] : (m || null); };
 const CANCEL = s => s.cancel_reason === 'gap_alto' ? 'gap troppo alto, non inseguire'
   : (stratOf(s) === 'breakout' ? 'falso breakout evitato' : 'rimbalzo non confermato');
 let CFG = DEF, DATA = null, LIVE = {};   // LIVE[sym] = {p, t, via}
@@ -353,7 +374,6 @@ const MKEY = 'segnali-manual';
 const keyOf = s => s.symbol + '|' + s.entry_date;
 function loadManual() { try { return JSON.parse(localStorage.getItem(MKEY) || '{}') || {}; } catch (e) { return {}; } }
 function saveManual(m) { try { localStorage.setItem(MKEY, JSON.stringify(m)); return true; } catch (e) { return false; } }
-// operazioni aperte/chiuse "come le vedi tu": le chiusure manuali sostituiscono quelle dello scanner
 function view(d) {
   const man = loadManual(), keys = new Set(Object.keys(man));
   return { open: d.open.filter(s => !keys.has(keyOf(s))),
@@ -428,13 +448,13 @@ function drawChart(points) {
   }
   g.strokeStyle = txt; g.setLineDash([3,4]);
   g.beginPath(); g.moveTo(L,Y(0)); g.lineTo(W-R,Y(0)); g.stroke(); g.setLineDash([]);
-  // area sotto la curva
   const grad = g.createLinearGradient(0, T, 0, H-B);
   grad.addColorStop(0, css('--chart-fill')); grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.beginPath(); vals.forEach((v,i) => i ? g.lineTo(X(i),Y(v)) : g.moveTo(X(i),Y(v)));
   g.lineTo(X(vals.length-1), Y(0)); g.lineTo(X(0), Y(0)); g.closePath(); g.fillStyle = grad; g.fill();
-  // linea
-  g.strokeStyle = line; g.lineWidth = 2.5; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
+  const lg = g.createLinearGradient(L, 0, W-R, 0);
+  lg.addColorStop(0, line); lg.addColorStop(1, css('--gold'));
+  g.strokeStyle = lg; g.lineWidth = 2.5; g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath();
   vals.forEach((v,i) => i ? g.lineTo(X(i),Y(v)) : g.moveTo(X(i),Y(v))); g.stroke();
   points.forEach((p,i) => {
     g.fillStyle = css('--surface'); g.beginPath(); g.arc(X(i+1), Y(p.v), 5.5, 0, 7); g.fill();
@@ -508,7 +528,8 @@ async function refreshLive() {
   view(DATA).open.forEach(fillPosition);
   DATA.pending.forEach(fillPending);
   const hh = new Date().toLocaleTimeString('it-IT');
-  if (ok === syms.length)      st.innerHTML = '<span class="dot on"></span>Prezzi live aggiornati alle ' + hh + ' (Yahoo Finance, ' + res[0].via + ')';
+  const via = (res.find(Boolean) || {}).via;
+  if (ok === syms.length)      st.innerHTML = '<span class="dot on"></span>Prezzi live aggiornati alle ' + hh + ' (Yahoo Finance, ' + via + ')';
   else if (ok > 0)             st.innerHTML = '<span class="dot on"></span>' + ok + '/' + syms.length + ' prezzi aggiornati alle ' + hh + '; gli altri mostrano l\'ultima chiusura';
   else                         st.innerHTML = '<span class="dot off"></span>Prezzi live non raggiungibili: mostro l\'ultima chiusura salvata dallo scanner';
 }
@@ -526,8 +547,7 @@ function renderMarket(d) {
   const tol = mk.tolerance_pct || {};
   const tolFor = n => tol[n] != null ? tol[n] : 0;
   const names = FILTER === 'all' ? ['breakout','rimbalzo'] : [FILTER];
-  const active = names.filter(n => gap > -tolFor(n));
-  const ok = active.length > 0;
+  const ok = names.some(n => gap > -tolFor(n));
   el.innerHTML = 'QQQ <b>' + (gap>=0?'+':'') + gap.toFixed(1) + '%</b> vs SMA200';
   el.className = 'mkt ' + (mk.ok ? 'ok' : (ok ? '' : 'ko'));
   $('market-ic').className = 'ic ' + (mk.ok ? 'ok' : (ok ? '' : 'ko'));
@@ -569,10 +589,10 @@ function renderBacktest(d) {
         <div>Max drawdown <b class="${x.mdd < 0 ? 'down' : ''}">${x.n ? eur(x.mdd) : '-'}</b></div><div>Verdetto <b>${x.verdict}</b></div>
       </div></div>`; }).join('');
   const st = d.stats || {}, c = st.bt_confermato || {n:0}, nc = st.bt_non_confermato || {n:0};
-  const line = (lbl, x) => '<div class="note-row"><div class="ic ' + (lbl.startsWith('Con') ? 'ok' : '') + '">' + (lbl.startsWith('Con') ? '✓' : '–') + '</div><div class="tx"><b>' + lbl + ': ' +
+  const line = (lbl, x, okc) => '<div class="note-row"><div class="ic ' + (okc ? 'ok' : '') + '">' + (okc ? '✓' : '–') + '</div><div class="tx"><b>' + lbl + ': ' +
     (x.n ? x.n + ' operazioni reali, vittorie ' + x.win + '%, netto medio ' + eur(x.avg) : 'nessuna operazione chiusa') + '</b></div></div>';
   $('btlive').innerHTML = '<div class="small" style="font-weight:600">Il verdetto funziona? Risultati reali dei segnali, divisi per esito del backtest</div>' +
-    line('Confermati dal backtest', c) + line('Non confermati dal backtest', nc);
+    line('Confermati dal backtest', c, true) + line('Non confermati dal backtest', nc, false);
 }
 function render(d) {
   DATA = d; CFG = Object.assign({}, DEF, d.config || {});
@@ -613,15 +633,14 @@ function render(d) {
   $('avoided').innerHTML = nb ? '<b>Falsi breakout evitati dal controllo all\'apertura: ' + nb + '</b>' : '';
   drawChart(chartPoints());
 
-  listRows($('open'), open, s => {
+  $('open').innerHTML = open.length ? open.map(s => {
     const enPct = Math.max(0, Math.min(100, (s.entry - s.stop)/(s.target - s.stop)*100));
     const mh = maxHold(s);
     return `<div class="pos" data-sym="${s.symbol}">
       <div class="head">
         <div><span class="tick">${s.symbol}</span>${chip(s)}<span class="tag">...</span>${btBadge(s)}
           <div class="small" style="margin-top:4px">Acquisto del ${s.entry_date} a ${usd(s.entry)}${mh ? ' · giorno ' + (s.bars_held || 1) + ' di ' + mh : ''}</div></div>
-        <div class="right"><div class="price">-</div>
-          <div class="pc">-</div></div>
+        <div class="right"><div class="price">-</div><div class="pc">-</div></div>
       </div>
       <div class="nt"></div>
       ${s.fail_alerted ? `<div class="alert">Ha chiuso sotto il livello di breakout: esci domani all'apertura</div>` : ''}
@@ -638,8 +657,7 @@ function render(d) {
       <div class="small qt" style="margin-top:10px"></div>
       <button type="button" class="closebtn" data-act="close" data-key="${keyOf(s)}">Chiudi operazione</button>
     </div>`;
-  }, 'Nessuna operazione aperta.');
-  if (!open.length) $('open').innerHTML = '<div class="card"><div class="empty">Nessuna operazione aperta.</div></div>';
+  }).join('') : '<div class="card"><div class="empty">Nessuna operazione aperta.</div></div>';
   open.forEach(fillPosition);
 
   listRows($('pending'), pending, s => `
@@ -671,7 +689,7 @@ function render(d) {
 }
 
 fetch('data.json?' + Date.now()).then(r => r.json()).catch(() => ({pending:[],open:[],closed:[],cancelled:[],updated:null}))
-  .then(d => { render(d); refreshLive(); });
+  .then(d => { d.cancelled = d.cancelled || []; render(d); refreshLive(); });
 
 window.addEventListener('resize', () => DATA && drawChart(chartPoints()));
 $('refresh').addEventListener('click', refreshLive);
