@@ -1,6 +1,6 @@
 // Service worker minimo: rete per prima (così gli aggiornamenti si vedono subito),
 // cache come ripiego se sei offline. Le richieste verso altri siti (prezzi e news live) non sono toccate.
-const CACHE = 'segnali-v8';   // nuova versione: news 7 giorni e lanci
+const CACHE = 'segnali-v9';   // nuova versione: archivio news e ricerca per nome
 const SHELL = ['./', 'index.html', 'news.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
                'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-64.png',
                'fluid-hero.webp', 'fluid-dark.webp'];

@@ -3,14 +3,25 @@
    File autonomo: aggiunge la scheda "News" accanto a Tutte / Breakout / Rimbalzo
    e crea da solo la sua sezione e il suo stile. Per attivarlo basta, in index.html, prima di </body>:
        <script src="news.js" defer></script>
-   Fonti: Yahoo Finance (news per titolo) e Google News (RSS), lette dal browser
-   con gli stessi proxy usati per i prezzi live. Nessuna chiave API.
+   Fonti: 1) news.json, preparato ogni 20 minuti da GitHub (news_fetch.py): sempre
+   disponibile anche se i proxy gratuiti non rispondono; 2) Yahoo Finance e Google News
+   lette dal browser in tempo reale. Nessuna chiave API.
    ===================================================================== */
 (function () {
   'use strict';
 
   /* ------------------------- impostazioni ------------------------- */
   const DEFAULT_WATCH = ['NVDA', 'AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'TSLA', 'AVGO'];
+  const NAMES = {
+    NVDA: 'Nvidia', AAPL: 'Apple', MSFT: 'Microsoft', AMZN: 'Amazon', META: 'Meta Platforms', GOOGL: 'Alphabet Google',
+    GOOG: 'Alphabet Google', TSLA: 'Tesla', AVGO: 'Broadcom', AMD: 'AMD', INTC: 'Intel', NFLX: 'Netflix', COST: 'Costco',
+    ADBE: 'Adobe', CSCO: 'Cisco', QCOM: 'Qualcomm', TXN: 'Texas Instruments', MU: 'Micron', PLTR: 'Palantir',
+    ORCL: 'Oracle', CRM: 'Salesforce', PYPL: 'PayPal', SBUX: 'Starbucks', PEP: 'PepsiCo', MDLZ: 'Mondelez',
+    CCEP: 'Coca-Cola Europacific', VRTX: 'Vertex Pharmaceuticals', CDW: 'CDW', ASML: 'ASML', ARM: 'Arm Holdings',
+    SMCI: 'Supermicro', CRWV: 'CoreWeave', NBIS: 'Nebius', TSM: 'TSMC', IBM: 'IBM', DIS: 'Disney', BA: 'Boeing',
+    JPM: 'JPMorgan', LLY: 'Eli Lilly', NVO: 'Novo Nordisk', UBER: 'Uber', SHOP: 'Shopify', COIN: 'Coinbase'
+  };
+  const nameOf = s => NAMES[s] || null;
   const REFRESH_MS = 3 * 60 * 1000;      // aggiornamento automatico ogni 3 minuti
   const MAX_AGE_H = 7 * 24;               // notizie piu' vecchie di 7 giorni ignorate
   const PERIODS = { '1': 24, '2': 48, '7': 168 };   // filtro periodo (ore)
@@ -21,7 +32,8 @@
   /* Catalizzatori: [espressione, peso, spiegazione in italiano].
      Peso positivo = notizia favorevole, negativo = sfavorevole. */
   const RULES = [
-    [/\b(reinstat\w*|returns? as ceo|back as ceo|rehir\w*)\b|reintegrat\w*|torna (alla guida|ceo)|ritorno (di|del)/i, 3, 'vertice reintegrato'],
+    [/\b(reinstat\w*|rehir\w*|comeback)\b|\bback as (ceo|chief|president)\b|\b(returns?|returned|returning)\b.{0,30}\b(as ceo|as chief|ceo|chief executive|to the helm|helm)\b|\b(brings?|brought|bringing)\b.{0,40}\bback\b|\breverses? course\b|reintegrat\w*|torna (alla guida|ceo|al vertice)|ritorno (di|del|al vertice)/i, 3, 'vertice reintegrato'],
+    [/\b(returns?|returned)\b to \b(nvidia|apple|microsoft|amazon|meta|alphabet|google|tesla|broadcom|intel|amd|openai|the company|work)\b|'s return\b/i, 2, 'ritorno al vertice'],
     [/\b(beats?|tops?|surpass\w*|exceed\w*)\b.{0,40}\b(estimates?|expectations?|forecasts?|consensus)\b|sopra le (stime|attese)|batte le stime/i, 2, 'risultati sopra le stime'],
     [/\b(raises?|lifts?|boosts?|hikes?)\b.{0,30}\b(guidance|outlook|forecast)\b|alza (le stime|la guidance)/i, 3, 'previsioni alzate'],
     [/\bupgrad\w*\b|promoss\w*|alza il (rating|target)|price target (raised|hike)|raises? (price )?target/i, 2, 'promozione degli analisti'],
@@ -59,10 +71,16 @@
   const norm = s => s.toLowerCase().replace(/\s+-\s+[^-]+$/, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
   function proxied(url) {
-    return [url,
-      'https://corsproxy.io/?' + encodeURIComponent(url),
-      'https://api.allorigins.win/raw?url=' + encodeURIComponent(url)];
+    const u = encodeURIComponent(url);
+    return [
+      { url },
+      { url: 'https://api.allorigins.win/raw?url=' + u },
+      { url: 'https://api.codetabs.com/v1/proxy/?quest=' + u },
+      { url: 'https://api.allorigins.win/get?url=' + u, json: 'contents' },
+      { url: 'https://corsproxy.io/?url=' + u },
+    ];
   }
+  let OKREQ = 0, KOREQ = 0;
   let route = 0;
   async function getText(url) {
     const list = proxied(url);
@@ -70,15 +88,17 @@
       const i = (route + k) % list.length;
       try {
         const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
-        const r = await fetch(list[i], { cache: 'no-store', signal: ctl.signal });
+        const r = await fetch(list[i].url, { cache: 'no-store', signal: ctl.signal });
         clearTimeout(to);
         if (!r.ok) continue;
-        const t = await r.text();
+        let t = await r.text();
+        if (list[i].json) t = (JSON.parse(t) || {})[list[i].json];
         if (!t || t.length < 20) continue;
-        route = i;
+        route = i; OKREQ++;
         return t;
       } catch (e) { /* via successiva */ }
     }
+    KOREQ++;
     return null;
   }
   async function pool(items, fn) {
@@ -101,7 +121,13 @@
 
   function classify(title) {
     let score = 0; const tags = [];
-    for (const [re, w, label] of RULES) if (re.test(title)) { score += w; tags.push({ label, w }); }
+    const seenLabels = new Set();
+    for (const [re, w, label] of RULES) {
+      if (!re.test(title)) continue;
+      // "ritorno al vertice" e "vertice reintegrato" sono lo stesso evento: contalo una volta sola
+      if (label === 'ritorno al vertice' && seenLabels.has('vertice reintegrato')) continue;
+      seenLabels.add(label); score += w; tags.push({ label, w });
+    }
     // "rinvia il lancio del nuovo modello" non e' un lancio: conta solo il rinvio
     if (tags.some(t => t.label === 'lancio rinviato o cancellato')) {
       const i = tags.findIndex(t => t.label === 'nuovo prodotto');
@@ -127,7 +153,7 @@
     if (!t) return [];
     try {
       const xml = new DOMParser().parseFromString(t, 'text/xml');
-      return [...xml.querySelectorAll('item')].slice(0, 30).map(it => {
+      return [...xml.querySelectorAll('item')].slice(0, 40).map(it => {
         const title = (it.querySelector('title') || {}).textContent || '';
         const src = (it.querySelector('source') || {}).textContent || 'Google News';
         return { title: title.replace(/\s+-\s+[^-]+$/, ''), link: (it.querySelector('link') || {}).textContent,
@@ -148,7 +174,29 @@
     } catch (e) { return null; }
   }
 
+  let ARCHIVE_T = null, ARCHIVE_N = 0;
+  async function archiveNews() {
+    try {
+      const r = await fetch('news.json?' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return [];
+      const d = await r.json();
+      ARCHIVE_T = d.updated ? Date.parse(d.updated) : null;
+      ARCHIVE_N = (d.items || []).length;
+      return (d.items || []).map(n => Object.assign({}, n, { t: typeof n.t === 'number' ? n.t : Date.parse(n.t) || 0 }));
+    } catch (e) { return []; }
+  }
+
+  // riconosce la societa' dal titolo quando la notizia non riporta il ticker ("Nvidia reinstates Huang")
+  const NAME_RE = Object.keys(NAMES).map(s => [s, new RegExp('\\b' + NAMES[s].split(' ')[0].replace(/[^A-Za-z0-9-]/g, '') + '\\b', 'i')]);
+  function symFromTitle(title) {
+    const m = title.match(/\((?:NASDAQ|NYSE)?:?\s?([A-Z]{1,5})\)|\b(?:NASDAQ|NYSE):\s?([A-Z]{1,5})\b/);
+    if (m) return m[1] || m[2];
+    for (const [s, re] of NAME_RE) if (re.test(title)) return s;
+    return null;
+  }
+
   /* ---------------------------- stato ---------------------------- */
+  let SOURCES_OK = true, READY = false;   // READY: elenco dei titoli pronto (evita un primo giro a vuoto)
   let WATCH = [], ITEMS = [], QUOTES = {}, FILTER = load(K_FILTER, 'all'), busy = false, lastOk = null;
 
   async function baseTickers() {
@@ -168,13 +216,17 @@
   async function refresh() {
     if (busy) return; busy = true;
     setStatus('Aggiornamento news...', '');
+    OKREQ = 0; KOREQ = 0;
     const syms = WATCH;
+    // le notizie citano il nome ("Nvidia"), non sempre il ticker ("NVDA"): cerca entrambi
+    const q = s => nameOf(s) ? '("' + nameOf(s).split(' ')[0] + '" OR ' + s + ')' : '(' + s + ' stock)';
     const jobs = [
+      archiveNews,
       ...syms.map(s => () => yahooNews(s)),
-      ...syms.map(s => () => googleNews(s + ' stock when:7d', s)),
-      ...syms.map(s => () => googleNews(s + ' (launch OR unveils OR "new product" OR introduces) when:7d', s)),
+      ...syms.map(s => () => googleNews(q(s) + ' when:7d', s)),
+      ...syms.map(s => () => googleNews(q(s) + ' (CEO OR guidance OR launch OR unveils OR upgrade OR downgrade) when:7d', s)),
       // radar di mercato: catalizzatori forti su qualsiasi societa'
-      () => googleNews('("reinstated as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR "buyback") stock when:7d', null),
+      () => googleNews('(reinstates OR reinstated OR "returns as CEO" OR "back as CEO" OR "raises guidance" OR "beats estimates" OR "upgraded to buy" OR buyback) stock when:7d', null),
       () => googleNews('("cuts guidance" OR "downgraded" OR "CEO resigns" OR "antitrust probe") stock when:7d', null),
       () => googleNews('("launches" OR "unveils" OR "product launch" OR "new chip" OR "new model") stock NASDAQ OR NYSE when:7d', null),
     ];
@@ -185,14 +237,10 @@
     res.flat().filter(Boolean).forEach(n => {
       if (!n.title || !n.t || n.t < cutoff) return;
       // ticker: quello richiesto, altrimenti estratto dal titolo (es. "(NVDA)", "NASDAQ:NVDA")
-      let sym = n.sym;
-      if (!sym) {
-        const m = n.title.match(/\((?:NASDAQ|NYSE)?:?\s?([A-Z]{1,5})\)|\b(?:NASDAQ|NYSE):\s?([A-Z]{1,5})\b/);
-        sym = m ? (m[1] || m[2]) : null;
-      }
+      let sym = n.sym || symFromTitle(n.title);
       const key = norm(n.title);
       const c = classify(n.title);
-      if (!n.sym && c.score === 0) return;                 // dal radar teniamo solo i catalizzatori
+      if (!n.sym && !(sym && WATCH.includes(sym)) && c.score === 0) return;                 // dal radar teniamo solo i catalizzatori
       const prev = seen.get(key);
       if (!prev || n.t > prev.t) seen.set(key, Object.assign({}, n, { sym: sym || (prev && prev.sym) || null }, c));
     });
@@ -202,9 +250,12 @@
     render();
     notifyNew();
     if (document.body.classList.contains('nw-mode')) markSeen(); else updateBadge();
-    const n = ITEMS.length;
-    if (n) setStatus('News live aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie · ' + syms.length + ' titoli seguiti', 'on');
-    else setStatus('Fonti news non raggiungibili in questo momento: riprovo tra 3 minuti', 'off');
+    const n = ITEMS.length, live = OKREQ, tot = OKREQ + KOREQ;
+    const arch = ARCHIVE_T ? ' · archivio GitHub delle ' + new Date(ARCHIVE_T).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ' · archivio GitHub non trovato';
+    SOURCES_OK = live > 0 || ARCHIVE_N > 0;
+    if (n) setStatus('Aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie · fonti live ' + live + '/' + tot + arch, live || ARCHIVE_N ? 'on' : 'off');
+    else setStatus('Fonti news non raggiungibili (live 0/' + tot + arch + '): riprovo tra 3 minuti', 'off');
+    render();
   }
 
   /* -------------------- valutazione per titolo -------------------- */
@@ -269,7 +320,8 @@
     let lastDay = '';
     $('nw-radar').innerHTML = radar.length
       ? radar.map(n => { const d = dayLabel(n.t); const h = d !== lastDay ? '<div class="nw-day">' + d + '</div>' : ''; lastDay = d; return h + row(n, true); }).join('')
-      : '<div class="nw-empty">Nessun catalizzatore forte ' + periodText() + '.</div>';
+      : '<div class="nw-empty">' + (SOURCES_OK ? 'Nessun catalizzatore forte ' + periodText() + '.'
+          : 'Non riesco a leggere le notizie in questo momento: non significa che non ci siano catalizzatori. Riprovo tra 3 minuti.') + '</div>';
     $('nw-radar-sub').textContent = 'Notizie forti ' + periodText() + ', su qualsiasi società: CEO, previsioni, analisti, lanci di nuovi prodotti.';
 
     // 2) titoli seguiti
@@ -455,7 +507,7 @@
       if (on) { if (info.textContent !== NEWS_INFO) stratText = info.textContent; info.textContent = NEWS_INFO; }
       else if (info.textContent === NEWS_INFO) info.textContent = stratText;
     }
-    if (on) { markSeen(); if (!lastOk || Date.now() - lastOk > 60000) refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (on) { markSeen(); if (READY && (!lastOk || Date.now() - lastOk > 60000)) refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
   // contatore delle notizie forti non ancora viste nella scheda
   const K_TABSEEN = 'segnali-news-tabseen';
@@ -504,6 +556,7 @@
     if (!hasTab) document.body.classList.add('nw-mode');      // pagina senza selettore: mostra sempre le news
     else if (load(K_MODE, false)) setTimeout(() => setMode(true), 0);
     WATCH = buildWatch(await baseTickers());
+    READY = true;
     render(); refresh();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
