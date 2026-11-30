@@ -1,42 +1,7 @@
 {
- "updated": "2026-11-30T21:38:10+00:00",
+ "updated": "2026-11-30T23:24:25+00:00",
  "pending": [],
- "open": [
-  {
-   "symbol": "MDLZ",
-   "signal_date": "2026-10-30",
-   "ref_price": 64.94,
-   "atr": 1.4779,
-   "rsi": 61.2,
-   "vol_ratio": 2.05,
-   "target": 71.21,
-   "stop": 62.34,
-   "est_profit_net": 59.62,
-   "est_loss_net": -55.29,
-   "score": 6.0,
-   "entry_date": "2026-11-02",
-   "entry": 65.3,
-   "last_price": 66.96,
-   "bars_held": 20
-  },
-  {
-   "symbol": "CCEP",
-   "signal_date": "2026-10-30",
-   "ref_price": 113.22,
-   "atr": 2.4929,
-   "rsi": 66.0,
-   "vol_ratio": 1.46,
-   "target": 124.42,
-   "stop": 109.46,
-   "est_profit_net": 57.45,
-   "est_loss_net": -53.82,
-   "score": 5.34,
-   "entry_date": "2026-11-02",
-   "entry": 114.44,
-   "last_price": 116.49,
-   "bars_held": 20
-  }
- ],
+ "open": [],
  "closed": [
   {
    "strategy": "breakout",
@@ -119,6 +84,54 @@
    "tax": 0.0,
    "fees": 11.43,
    "days_held": 17
+  },
+  {
+   "symbol": "MDLZ",
+   "signal_date": "2026-10-30",
+   "ref_price": 64.94,
+   "atr": 1.4779,
+   "rsi": 61.2,
+   "vol_ratio": 2.05,
+   "target": 71.21,
+   "stop": 62.34,
+   "est_profit_net": 59.62,
+   "est_loss_net": -55.29,
+   "score": 6.0,
+   "entry_date": "2026-11-02",
+   "entry": 65.3,
+   "last_price": 66.96,
+   "bars_held": 20,
+   "exit_date": "2026-11-30",
+   "exit": 66.96,
+   "reason": "scadenza",
+   "result_net": 9.87,
+   "tax": 3.47,
+   "fees": 12.08,
+   "days_held": 28
+  },
+  {
+   "symbol": "CCEP",
+   "signal_date": "2026-10-30",
+   "ref_price": 113.22,
+   "atr": 2.4929,
+   "rsi": 66.0,
+   "vol_ratio": 1.46,
+   "target": 124.42,
+   "stop": 109.46,
+   "est_profit_net": 57.45,
+   "est_loss_net": -53.82,
+   "score": 5.34,
+   "entry_date": "2026-11-02",
+   "entry": 114.44,
+   "last_price": 116.49,
+   "bars_held": 20,
+   "exit_date": "2026-11-30",
+   "exit": 116.49,
+   "reason": "scadenza",
+   "result_net": 4.34,
+   "tax": 1.53,
+   "fees": 12.05,
+   "days_held": 28
   }
  ],
  "cancelled": [],
@@ -189,11 +202,11 @@
   }
  ],
  "market": {
-  "date": "2026-11-27",
-  "close": 650.99,
-  "sma200": 683.69,
+  "date": "2026-11-30",
+  "close": 658.15,
+  "sma200": 683.98,
   "ok": false,
-  "gap_pct": -4.78,
+  "gap_pct": -3.78,
   "tolerance_pct": {
    "breakout": 2.0,
    "rimbalzo": 2.0
@@ -201,38 +214,38 @@
  },
  "stats": {
   "breakout": {
-   "n": 3,
+   "n": 5,
    "verdict": "campione troppo piccolo",
-   "win": 0.0,
-   "win_lo": 0.0,
-   "win_hi": 56.2,
-   "avg": -92.02,
-   "avg_lo": -102.34,
-   "avg_hi": -72.29,
-   "pf": 0.0,
+   "win": 40.0,
+   "win_lo": 11.8,
+   "win_hi": 76.9,
+   "avg": -52.37,
+   "avg_lo": -95.97,
+   "avg_hi": -12.57,
+   "pf": 0.05,
    "mdd": -276.06,
-   "avg_win": 0.0,
+   "avg_win": 7.1,
    "avg_loss": -92.02,
-   "be_win": null
+   "be_win": 92.8
   },
   "rimbalzo": {
    "n": 0,
    "verdict": "nessun dato"
   },
   "all": {
-   "n": 3,
+   "n": 5,
    "verdict": "campione troppo piccolo",
-   "win": 0.0,
-   "win_lo": 0.0,
-   "win_hi": 56.2,
-   "avg": -92.02,
-   "avg_lo": -102.34,
-   "avg_hi": -72.29,
-   "pf": 0.0,
+   "win": 40.0,
+   "win_lo": 11.8,
+   "win_hi": 76.9,
+   "avg": -52.37,
+   "avg_lo": -95.97,
+   "avg_hi": -12.57,
+   "pf": 0.05,
    "mdd": -276.06,
-   "avg_win": 0.0,
+   "avg_win": 7.1,
    "avg_loss": -92.02,
-   "be_win": null
+   "be_win": 92.8
   },
   "bt_confermato": {
    "n": 0,
@@ -244,8 +257,8 @@
   }
  },
  "backtest": {
-  "date": "2026-11-27",
-  "from": "2025-10-03",
+  "date": "2026-11-30",
+  "from": "2025-10-06",
   "rules": {
    "min_trades": 30,
    "min_avg_net_eur": 0,
@@ -253,11 +266,11 @@
    "min_ticker_trades": 3
   },
   "breakout": {
-   "n": 184,
-   "win": 31.5,
-   "avg": -23.09,
-   "pf": 0.45,
-   "mdd": -4282.34,
+   "n": 185,
+   "win": 32.4,
+   "avg": -22.14,
+   "pf": 0.46,
+   "mdd": -4163.35,
    "verdict": "in perdita"
   },
   "rimbalzo": {
