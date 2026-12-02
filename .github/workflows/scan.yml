@@ -1,11 +1,12 @@
 name: Scansione Nasdaq
 on:
   schedule:
-    # Ogni 2 ore, lun-ven: 13:45, 15:45, 17:45, 19:45, 21:45 UTC
-    # (in Italia 14:45-22:45 con l'ora solare, 15:45-23:45 con quella legale).
-    # Copre la pre-apertura, la seduta di Wall Street e la chiusura definitiva.
+    # Ogni 30 minuti, lun-ven, dalle 13:00 alle 21:30 UTC
+    # (in Italia 14:00-22:30 con l'ora solare, 15:00-23:30 con quella legale).
+    # Copre tutta la seduta di Wall Street (15:30-22:00 italiane) e la chiusura definitiva.
+    # Tra una scansione e l'altra la dashboard aggiorna live i titoli candidati (docs/live.js).
     # GitHub puo' ritardare le esecuzioni programmate di qualche minuto.
-    - cron: "45 13-21/2 * * 1-5"
+    - cron: "0,30 13-21 * * 1-5"
   workflow_dispatch: {}
 
 permissions:
