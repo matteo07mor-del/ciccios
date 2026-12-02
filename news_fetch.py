@@ -184,6 +184,12 @@ def main():
                 if n.get(k) and not prev.get(k):
                     prev[k] = n[k]
     items = sorted(seen.values(), key=lambda n: -n["t"])[:1200]
+    # nessuna novita' (stesse notizie, stessi dettagli): non riscrive i file, cosi' GitHub non fa commit
+    def sig(lst):
+        return sorted((key_of(n), n.get("sym"), bool(n.get("img")), bool(n.get("summary"))) for n in lst)
+    if not full and old and sig(items) == sig([n for n in old if n.get("title") and isinstance(n.get("t"), (int, float)) and n["t"] >= cutoff][:1200]):
+        print(f"Nessuna notizia nuova ({len(items)} in archivio): file invariati")
+        return
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     latest_cut = (time.time() - LATEST_S) * 1000
     os.makedirs("docs", exist_ok=True)

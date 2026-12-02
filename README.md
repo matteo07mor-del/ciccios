@@ -17,6 +17,14 @@ Notizie per il News Catalyst: feed Yahoo Finance di ogni titolo dell'universo, s
 
 **Non verificato automaticamente**: la capitalizzazione (> 2 mld $ / > 5 mld $ per il Reversal), perche' la fonte dati gratuita non la fornisce. L'universo (Nasdaq-100 + grandi titoli NYSE/Nasdaq) e' composto da large cap, ma controllala su eToro prima di operare.
 
+## eToro
+- **`etoro_disponibili.txt`**: i 267 titoli dell'universo con il ticker eToro (es. BRK-B -> BRK.B). Ogni riga indica la fonte: pagina eToro verificata, oppure appartenenza a S&P 500 / Nasdaq-100 (eToro li offre tutti, annuncio del 17/11/2025). Per escludere un titolo cancella la riga o commentala con `#`.
+- Nella dashboard ogni titolo ha il link **eToro ↗** alla sua pagina; i titoli non in elenco mostrano **eToro?**.
+- **Costi (solo informativi, nessun filtro)**: nel dettaglio del titolo trovi obiettivo (+2 ATR), stop (-1,5 ATR), costi eToro stimati e netto dopo tasse all'obiettivo e allo stop. Parametri in `config.json` (importo, cambio, commissioni, IVAFE, tasse 26%).
+
+## Backtest (`backtest_screeners.py`)
+Workflow **Backtest screener**: ogni sabato e su richiesta (Run workflow, periodo 3y o 5y). Usa le stesse regole di `screeners.py`: ingresso all'apertura successiva al segnale, obiettivo +2 ATR, stop -1,5 ATR, uscita entro 5 sedute, costi eToro e tasse inclusi. Confronta anche Momentum con e senza "MACD sopra zero". News Catalyst non e' testabile (manca lo storico delle notizie). Risultati in `docs/backtest.json` e nella pagina Screener singoli.
+
 ## Scansione ogni 2 ore
 Workflow `scan.yml`, lun-ven alle 13:45, 15:45, 17:45, 19:45, 21:45 UTC
 (14:45-22:45 in Italia con l'ora solare, 15:45-23:45 con quella legale).
@@ -31,9 +39,10 @@ Workflow `scan.yml`, lun-ven alle 13:45, 15:45, 17:45, 19:45, 21:45 UTC
 - Cache: massimo 1.500 notizie, piu' vecchie di 7 giorni eliminate automaticamente.
 - Sul server `news_fetch.py` e' incrementale: parte dall'archivio esistente e cerca solo le ultime 24 ore (ricerca a 7 giorni solo se l'archivio manca o ha piu' di un giorno).
 - "Aggiorna news" forza il controllo delle notizie nuove.
+- Se non arrivano notizie nuove il workflow non riscrive i file: nessun commit inutile sul repository.
 
 ## Avvio
-Carica la cartella nel repository mantenendo `docs/` e `.github/workflows/`. Esegui una volta **Scansione Nasdaq** e **Archivio news** da GitHub Actions (Run workflow).
+Carica la cartella nel repository mantenendo `docs/` e `.github/workflows/`. Esegui una volta **Scansione Nasdaq**, **Archivio news** e **Backtest screener** da GitHub Actions (Run workflow). Al primo avvio controlla nel log della scansione quanti titoli risultano validi: se molti sono scartati con "download non riuscito", Yahoo sta limitando le richieste.
 
 ## Compatibilita' e storico
 `scanner.py` resta come libreria di indicatori (non viene piu' eseguito come scanner). `backtest.py` e lo storico delle operazioni precedenti sono conservati.

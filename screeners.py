@@ -20,6 +20,9 @@ import news_fetch
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(ROOT, "docs", "data.json")
 NEWS_ARCHIVE = os.path.join(ROOT, "docs", "news.json")
+ETORO_FILE = os.path.join(ROOT, "etoro_disponibili.txt")
+# Gestione usata SOLO per mostrare costi e risultato netto stimato (nessun filtro sui costi)
+TARGET_ATR, STOP_ATR, HOLD_CAL_DAYS = 2.0, 1.5, 7
 
 NAMES = {
     "breakout": "Breakout imminente",
@@ -79,6 +82,31 @@ def classify(title):
         tags.remove("nuovo prodotto")
         score -= 2
     return score, tags
+
+
+def load_etoro():
+    """{ticker Yahoo: ticker eToro} dal file etoro_disponibili.txt (righe con # ignorate)."""
+    out = {}
+    try:
+        with open(ETORO_FILE, encoding="utf-8") as f:
+            for line in f:
+                parts = line.split("#", 1)[0].split()
+                if parts:
+                    out[parts[0].upper()] = (parts[1] if len(parts) > 1 else parts[0]).upper()
+    except OSError:
+        pass
+    return out
+
+
+def cost_estimate(price, atr_val, cfg):
+    """Costi eToro e risultato netto (EUR) se si chiude all'obiettivo o allo stop. Solo informativo."""
+    if not cfg or price <= 0:
+        return {}
+    tgt = scanner.net_result(price, price + TARGET_ATR * atr_val, cfg, days=HOLD_CAL_DAYS)
+    stp = scanner.net_result(price, max(price - STOP_ATR * atr_val, 0.01), cfg, days=HOLD_CAL_DAYS)
+    return {"target_price": round(price + TARGET_ATR * atr_val, 2), "stop_price": round(price - STOP_ATR * atr_val, 2),
+            "cost_eur": tgt["fees"], "net_target_eur": tgt["net"], "net_stop_eur": stp["net"],
+            "position_eur": cfg.get("position_eur")}
 
 
 def safe_div(a, b):
@@ -174,7 +202,7 @@ def news_by_symbol(symbols, fetch_live=True):
 
 
 # ------------------------------------------------------------------ valutazione
-def evaluate(sym, bars, bench_by_date, news=None, session=None):
+def evaluate(sym, bars, bench_by_date, news=None, session=None, cfg=None):
     session = session or {"open": False, "volume_share": 1.0}
     if not bars or len(bars) < 210:
         return None
@@ -229,7 +257,8 @@ def evaluate(sym, bars, bench_by_date, news=None, session=None):
         "high20": round(high20, 2), "distance_high20_pct": round(dist_high, 2),
         "macd": round(macd[-1], 4), "macd_hist": round(hist, 4), "macd_hist_prev": round(hist_prev, 4),
         "news_count": len(news), "catalyst_count": len(cat_news), "news_score": news_score,
-        "news": news[:5],
+        "news": news[:5], "atr": round(atr_val, 2),
+        **cost_estimate(c[-1], atr_val, cfg),
     }
     above = c[-1] > s20 and c[-1] > s50
     checks = {
@@ -293,6 +322,12 @@ def main():
     except (OSError, ValueError):
         state = {}
     session = session_info()
+    try:
+        cfg = scanner.load_config()
+    except Exception as ex:  # config mancante: niente stima dei costi, il resto funziona
+        print(f"config.json non leggibile ({ex}): costi non stimati", file=sys.stderr)
+        cfg = None
+    etoro = load_etoro()
     symbols = list(dict.fromkeys(scanner.UNIVERSE))
     t0 = time.time()
     data = scanner.fetch_many(symbols, workers=6, rng="1y")
@@ -312,25 +347,51 @@ def main():
             discarded.append({"symbol": sym, "reason": error})
             continue
         try:
-            result = evaluate(sym, bars, bench_by_date, news.get(sym, []), session)
+            result = evaluate(sym, bars, bench_by_date, news.get(sym, []), session, cfg)
         except (ValueError, ZeroDivisionError, TypeError, IndexError, KeyError) as ex:
             discarded.append({"symbol": sym, "reason": f"errore di calcolo: {ex}"})
             continue
         if result:
             for key in NAMES:
-                rankings[key].append(result[key])
+                row = result[key]
+                if etoro:
+                    row["etoro"] = etoro.get(sym)       # None = non in elenco: da verificare
+                rankings[key].append(row)
     if sum(len(v) for v in rankings.values()) == 0:
         print("Nessun titolo valido: dati precedenti conservati", file=sys.stderr)
         return 1
+    check_names = {}
     for key in NAMES:
         rankings[key].sort(key=lambda x: (x["qualified"], x["passed"], x["score"]), reverse=True)
+        # file piu' leggero: i nomi dei filtri una volta sola, per ogni titolo solo 1/0
+        if rankings[key]:
+            check_names[key] = [c["name"] for c in rankings[key][0]["checks"]]
+    # file piu' leggero: i dati del titolo una volta sola in "stocks", nelle liste solo l'esito
+    stocks = {}
+    per_list = ("passed", "total", "qualified", "score", "checks")
+    for key in NAMES:
+        slim = []
+        for row in rankings[key]:
+            sym = row["symbol"]
+            base = stocks.setdefault(sym, {})
+            for k2, v2 in row.items():
+                if k2 not in per_list and k2 != "news":
+                    base[k2] = v2
+            if row.get("news"):
+                base["news"] = row["news"]
+            slim.append({"symbol": sym, "passed": row["passed"], "total": row["total"],
+                         "qualified": row["qualified"], "score": row["score"],
+                         "ok": [1 if c["ok"] else 0 for c in row["checks"]]})
+        rankings[key] = slim
     state["screeners"] = {
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "market_date": date, "session_open": session["open"],
         "volume_share": round(session["volume_share"], 3),
         "names": NAMES, "parameters": PARAMS, "universe_size": len(symbols),
         "valid": len(symbols) - len(discarded), "news_items_live": live_news,
-        "lists": rankings, "top_limit": 5,
+        "lists": rankings, "stocks": stocks, "top_limit": 5, "check_names": check_names,
+        "etoro_list": bool(etoro),
+        "trade_plan": {"target_atr": TARGET_ATR, "stop_atr": STOP_ATR, "hold_days": 5},
         "note": "Classifiche di ricerca: nessun ordine o segnale di acquisto automatico.",
     }
     state["quality"] = discarded

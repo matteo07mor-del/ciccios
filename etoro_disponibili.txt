@@ -1,0 +1,273 @@
+# Titoli dell'universo negoziabili su eToro (azioni USA).
+# Formato: TICKER_YAHOO  TICKER_ETORO  # fonte
+# Fonti: pagina eToro consultata (etoro.com/markets/<ticker>) oppure annuncio eToro del
+# 17/11/2025: tutte le azioni di S&P 500 e Nasdaq-100 negoziabili anche 24/5.
+# Per escludere un titolo: cancella la riga o mettila dietro '#'. Elenco aggiornato al 02/12/2026.
+
+AAPL    AAPL    # pagina eToro verificata
+MSFT    MSFT    # pagina eToro verificata
+NVDA    NVDA    # pagina eToro verificata
+AMZN    AMZN    # pagina eToro verificata
+META    META    # pagina eToro verificata
+GOOGL   GOOGL   # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GOOG    GOOG    # pagina eToro verificata
+AVGO    AVGO    # pagina eToro verificata
+TSLA    TSLA    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+COST    COST    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NFLX    NFLX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TMUS    TMUS    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ASML    ASML    # pagina eToro verificata
+CSCO    CSCO    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AZN     AZN     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LIN     LIN     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PEP     PEP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ADBE    ADBE    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AMD     AMD     # pagina eToro verificata
+TXN     TXN     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+QCOM    QCOM    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ISRG    ISRG    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+INTU    INTU    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AMGN    AMGN    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BKNG    BKNG    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AMAT    AMAT    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HON     HON     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CMCSA   CMCSA   # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PDD     PDD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ARM     ARM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+VRTX    VRTX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PANW    PANW    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ADP     ADP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SBUX    SBUX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GILD    GILD    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MU      MU      # pagina eToro verificata
+ADI     ADI     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LRCX    LRCX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MELI    MELI    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+INTC    INTC    # pagina eToro verificata
+KLAC    KLAC    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CRWD    CRWD    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CEG     CEG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+REGN    REGN    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SNPS    SNPS    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CDNS    CDNS    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MDLZ    MDLZ    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PYPL    PYPL    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MAR     MAR     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CTAS    CTAS    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ORLY    ORLY    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ABNB    ABNB    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MRVL    MRVL    # pagina eToro verificata
+CSX     CSX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FTNT    FTNT    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WDAY    WDAY    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DASH    DASH    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ADSK    ADSK    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ROP     ROP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NXPI    NXPI    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PCAR    PCAR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CPRT    CPRT    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MNST    MNST    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AEP     AEP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PAYX    PAYX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FANG    FANG    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CHTR    CHTR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KDP     KDP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ROST    ROST    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FAST    FAST    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ODFL    ODFL    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KHC     KHC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EA      EA      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+VRSK    VRSK    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CTSH    CTSH    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EXC     EXC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GEHC    GEHC    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DDOG    DDOG    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+XEL     XEL     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TEAM    TEAM    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+IDXX    IDXX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CCEP    CCEP    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BKR     BKR     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CSGP    CSGP    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MCHP    MCHP    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ZS      ZS      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DXCM    DXCM    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TTWO    TTWO    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WBD     WBD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SHOP    SHOP    # pagina eToro verificata
+TRI     TRI     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ALNY    ALNY    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FER     FER     # pagina eToro verificata
+INSM    INSM    # pagina eToro verificata
+MPWR    MPWR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+STX     STX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WDC     WDC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MDB     MDB     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BIIB    BIIB    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CDW     CDW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GFS     GFS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LULU    LULU    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ON      ON      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TTD     TTD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ILMN    ILMN    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PLTR    PLTR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AXON    AXON    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MSTR    MSTR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+APP     APP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+COIN    COIN    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HOOD    HOOD    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SMCI    SMCI    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DKNG    DKNG    # pagina eToro verificata
+ZM      ZM      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+OKTA    OKTA    # pagina eToro verificata
+ALGN    ALGN    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ULTA    ULTA    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EXPE    EXPE    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TSCO    TSCO    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NTES    NTES    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BIDU    BIDU    # pagina eToro verificata
+JD      JD      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+JPM     JPM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BAC     BAC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WFC     WFC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+C       C       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GS      GS      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MS      MS      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BLK     BLK     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SCHW    SCHW    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AXP     AXP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+V       V       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MA      MA      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+COF     COF     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+USB     USB     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PNC     PNC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TFC     TFC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SPGI    SPGI    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MCO     MCO     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CME     CME     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ICE     ICE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AON     AON     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MMC     MMC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CB      CB      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PGR     PGR     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TRV     TRV     # pagina eToro verificata
+MET     MET     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PRU     PRU     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AIG     AIG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BRK-B   BRK.B   # pagina eToro verificata
+UNH     UNH     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+JNJ     JNJ     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LLY     LLY     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ABBV    ABBV    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MRK     MRK     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PFE     PFE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TMO     TMO     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ABT     ABT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DHR     DHR     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BMY     BMY     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CVS     CVS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CI      CI      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ELV     ELV     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HCA     HCA     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MDT     MDT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SYK     SYK     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BSX     BSX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ZTS     ZTS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BDX     BDX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EW      EW      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MCK     MCK     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WMT     WMT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HD      HD      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MCD     MCD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NKE     NKE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KO      KO      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PG      PG      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DIS     DIS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LOW     LOW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TGT     TGT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TJX     TJX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CMG     CMG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+YUM     YUM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DG      DG      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DLTR    DLTR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EL      EL      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CL      CL      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KMB     KMB     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GIS     GIS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MO      MO      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PM      PM      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KR      KR      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HLT     HLT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+RCL     RCL     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CCL     CCL     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LVS     LVS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CAT     CAT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DE      DE      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+BA      BA      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GE      GE      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+LMT     LMT     # pagina eToro verificata
+RTX     RTX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NOC     NOC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GD      GD      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+UPS     UPS     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FDX     FDX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+UNP     UNP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NSC     NSC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MMM     MMM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EMR     EMR     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ETN     ETN     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ITW     ITW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PH      PH      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WM      WM      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+RSG     RSG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+XOM     XOM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CVX     CVX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+COP     COP     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EOG     EOG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SLB     SLB     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+OXY     OXY     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MPC     MPC     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PSX     PSX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+VLO     VLO     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+KMI     KMI     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+WMB     WMB     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+OKE     OKE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ORCL    ORCL    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CRM     CRM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+IBM     IBM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NOW     NOW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+UBER    UBER    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ACN     ACN     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NET     NET     # pagina eToro verificata
+SNOW    SNOW    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ANET    ANET    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DELL    DELL    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+HPQ     HPQ     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+APH     APH     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GLW     GLW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TEL     TEL     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FICO    FICO    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+TWLO    TWLO    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+MSI     MSI     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FSLR    FSLR    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ENPH    ENPH    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+T       T       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+VZ      VZ      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NEE     NEE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+DUK     DUK     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SO      SO      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+D       D       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SRE     SRE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SHW     SHW     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+APD     APD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+FCX     FCX     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NEM     NEM     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+ECL     ECL     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+NUE     NUE     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+PLD     PLD     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+AMT     AMT     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+EQIX    EQIX    # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+O       O       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+SPG     SPG     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+CCI     CCI     # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+F       F       # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
+GM      GM      # S&P 500 / Nasdaq-100 o large cap USA: da confermare su eToro
