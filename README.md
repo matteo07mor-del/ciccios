@@ -25,12 +25,14 @@ Notizie per il News Catalyst: feed Yahoo Finance di ogni titolo dell'universo, s
 ## Backtest (`backtest_screeners.py`)
 Workflow **Backtest screener**: ogni sabato e su richiesta (Run workflow, periodo 3y o 5y). Usa le stesse regole di `screeners.py`: ingresso all'apertura successiva al segnale, obiettivo +2 ATR, stop -1,5 ATR, uscita entro 5 sedute, costi eToro e tasse inclusi. Confronta anche Momentum con e senza "MACD sopra zero". News Catalyst non e' testabile (manca lo storico delle notizie). Risultati in `docs/backtest.json` e nella pagina Screener singoli.
 
-## Scansione ogni 2 ore
-Workflow `scan.yml`, lun-ven alle 13:45, 15:45, 17:45, 19:45, 21:45 UTC
-(14:45-22:45 in Italia con l'ora solare, 15:45-23:45 con quella legale).
-- Seduta in corso: il volume relativo e' **proiettato** sull'intera giornata con una curva media dei volumi (stima) e l'ATR usa solo candele complete.
-- Primi 30 minuti di seduta: si usano i dati della seduta precedente.
-- 21:45 UTC: scansione definitiva a mercato chiuso.
+## Scansione ogni 30 minuti + live
+- **GitHub** (`scan.yml`): scansione completa di tutti i titoli ogni 30 minuti, lun-ven dalle 13:00 alle 21:30 UTC (14:00-22:30 in Italia con l'ora solare, 15:00-23:30 con quella legale). L'ultima, a mercato chiuso, e' quella definitiva.
+- **Live nella dashboard** (`docs/live.js`): con la pagina aperta, durante la seduta, ogni 2 minuti aggiorna i titoli candidati (prime 5 di ogni lista, qualificati e a un filtro dai requisiti, massimo 45) con la quotazione Yahoo e ricalcola tutti i filtri con le stesse formule di `screeners.py`. Le classifiche si riordinano da sole; i titoli aggiornati mostrano **live** con l'orario.
+- La dashboard ricontrolla `data.json` ogni 10 minuti e, se c'e' una scansione nuova, la carica senza ricaricare la pagina.
+- Seduta in corso: il volume relativo e' **proiettato** sull'intera giornata con una curva media dei volumi (stima) e l'ATR usa solo candele complete. Nei primi 30 minuti di seduta si usano i dati della seduta precedente e il live resta fermo.
+- Limiti: quotazioni gratuite tramite proxy pubblici (possibile ritardo di qualche minuto, a volte non raggiungibili: in quel caso restano i dati della scansione). I titoli fuori dai candidati si aggiornano solo con la scansione. Obiettivo, stop e costi restano calcolati al prezzo dell'ultima scansione.
+- Le notizie per titolo (News Catalyst) si riscaricano al massimo ogni ~2 ore; nelle scansioni intermedie si riusano quelle gia' scaricate, per non sovraccaricare Yahoo.
+- Ogni scansione salva `data.json` (circa 18 aggiornamenti al giorno): il repository cresce piu' in fretta, ma resta nei limiti di GitHub.
 
 ## News: cache e solo notizie nuove
 - Primo avvio: l'app scarica l'archivio completo (`news.json`, 7 giorni) e lo salva nel browser.

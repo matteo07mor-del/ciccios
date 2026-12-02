@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Quattro screener a 1-5 sedute (Breakout, Momentum, Reversal, News Catalyst).
 
-Gira ogni 2 ore (workflow scan.yml). Non genera ordini e non modifica lo storico:
+Gira ogni 30 minuti durante la seduta USA (workflow scan.yml). Non genera ordini e non modifica lo storico:
 scrive solo la sezione "screeners" di docs/data.json.
 Durante la seduta l'ultima candela e' parziale: il volume relativo viene proiettato
 sull'intera giornata e l'ATR usa solo candele complete.
@@ -23,6 +23,8 @@ NEWS_ARCHIVE = os.path.join(ROOT, "docs", "news.json")
 ETORO_FILE = os.path.join(ROOT, "etoro_disponibili.txt")
 # Gestione usata SOLO per mostrare costi e risultato netto stimato (nessun filtro sui costi)
 TARGET_ATR, STOP_ATR, HOLD_CAL_DAYS = 2.0, 1.5, 7
+LIVE_MAX = 45                 # titoli candidati aggiornati live dal browser (docs/live.js)
+NEWS_REFRESH_S = 110 * 60     # feed news di tutti i titoli: al massimo ogni ~2 ore (non a ogni scansione)
 
 NAMES = {
     "breakout": "Breakout imminente",
@@ -179,10 +181,16 @@ def fetch_symbol_news(symbols, workers=8):
     return [n for r in res for n in (r or [])]
 
 
-def news_by_symbol(symbols, fetch_live=True):
+def news_by_symbol(symbols, fetch_live=True, previous=None):
+    """previous: notizie gia' classificate della scansione precedente ({ticker: [notizie]}),
+    riusate quando il feed di tutti i titoli non viene riscaricato."""
     now = time.time()
     symset = set(symbols)
     items = load_archive_news(symset, now)
+    for sym, lst in (previous or {}).items():
+        if sym in symset:
+            items += [dict(n, sym=sym) for n in lst
+                      if isinstance(n.get("t"), (int, float)) and 0 <= _age_hours(n["t"], now) <= NEWS_HOURS]
     live_ok = 0
     if fetch_live:
         live = fetch_symbol_news(sorted(symset))
@@ -199,6 +207,49 @@ def news_by_symbol(symbols, fetch_live=True):
             "title": n["title"][:220], "link": n.get("link", ""), "source": n.get("source", ""),
             "t": n["t"], "score": score, "tags": tags})
     return out, live_ok
+
+
+# ------------------------------------------------------------------ stato per il live
+def _rsi_state(closes, n=14):
+    """Medie di Wilder (rialzi, ribassi) all'ultima barra: stesso calcolo di scanner.rsi_series."""
+    g = l = 0.0
+    for i in range(1, n + 1):
+        d = closes[i] - closes[i - 1]
+        g += max(d, 0)
+        l += max(-d, 0)
+    ag, al = g / n, l / n
+    for i in range(n + 1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        ag = (ag * (n - 1) + max(d, 0)) / n
+        al = (al * (n - 1) + max(-d, 0)) / n
+    return ag, al
+
+
+def live_state(bars, session):
+    """Indicatori alla fine dell'ultima seduta COMPLETA, in forma compatta: il browser
+    (docs/live.js) ci aggiunge la quotazione live e ricalcola i filtri con le stesse formule
+    di evaluate() senza riscaricare lo storico."""
+    partial = bool(session.get("open")) and bars[-1]["d"] == session.get("ny_date")
+    base = bars[:-1] if partial else bars
+    if len(base) < 210:
+        return None
+    c = [b["c"] for b in base]
+    v = [b["v"] for b in base]
+    ag, al = _rsi_state(c)
+    macd, signal = scanner.macd_series(c)
+    r6 = lambda x: round(x, 6)
+    return {
+        "d": base[-1]["d"],                                   # data dell'ultima seduta completa
+        "c1": r6(c[-1]), "c5": r6(c[-5]), "c20": r6(c[-20]),  # chiusure per giorno, settimana, 20g
+        "s19": r6(sum(c[-19:])), "s49": r6(sum(c[-49:])), "s199": r6(sum(c[-199:])),
+        "sma20b": r6(sum(c[-20:]) / 20),                      # SMA20 della seduta precedente (Reversal)
+        "h20": r6(max(b["h"] for b in base[-20:])),           # massimo delle 20 sedute precedenti
+        "av": round(sum(v[-20:]) / 20, 1),                    # volume medio 20 sedute
+        "atr": r6(scanner.atr(base, 14)),                     # ATR su candele complete
+        "ag": r6(ag), "al": r6(al), "rsi": round(100.0 if al == 0 else 100 - 100 / (1 + ag / al), 4),
+        "e12": r6(scanner.ema_series(c, 12)[-1]), "e26": r6(scanner.ema_series(c, 26)[-1]),
+        "sig": r6(signal[-1]), "hist": r6(macd[-1] - signal[-1]),
+    }
 
 
 # ------------------------------------------------------------------ valutazione
@@ -337,9 +388,15 @@ def main():
         return 1
     date = bench[-1]["d"]
     bench_by_date = {b["d"]: b["c"] for b in bench}
-    news, live_news = news_by_symbol(symbols, fetch_live=os.environ.get("SKIP_LIVE_NEWS") != "1")
+    prev = state.get("screeners") or {}
+    last_news = prev.get("news_fetched")
+    refresh_news = os.environ.get("SKIP_LIVE_NEWS") != "1" and (not last_news or time.time() - last_news > NEWS_REFRESH_S)
+    previous_news = None if refresh_news else {s: st["news"] for s, st in (prev.get("stocks") or {}).items() if st.get("news")}
+    news, live_news = news_by_symbol(symbols, fetch_live=refresh_news, previous=previous_news)
+    news_fetched = time.time() if refresh_news and live_news else last_news
     rankings = {key: [] for key in NAMES}
     discarded = []
+    valid_bars = {}
     for sym in symbols:
         bars = clean_bars(data.get(sym))
         error = scanner.validate_bars(bars, date) if bars else "download non riuscito"
@@ -352,6 +409,7 @@ def main():
             discarded.append({"symbol": sym, "reason": f"errore di calcolo: {ex}"})
             continue
         if result:
+            valid_bars[sym] = bars
             for key in NAMES:
                 row = result[key]
                 if etoro:
@@ -366,6 +424,21 @@ def main():
         # file piu' leggero: i nomi dei filtri una volta sola, per ogni titolo solo 1/0
         if rankings[key]:
             check_names[key] = [c["name"] for c in rankings[key][0]["checks"]]
+    # candidati per il live: prime 5 di ogni lista + qualificati + a un filtro dai requisiti
+    cand = []
+    for key in NAMES:
+        for i, row in enumerate(rankings[key]):
+            if i < 5 or row["passed"] >= row["total"] - 1:
+                cand.append((row["qualified"], row["passed"], row["score"], row["symbol"]))
+    cand.sort(reverse=True)
+    live = {}
+    for *_, sym in cand:
+        if len(live) >= LIVE_MAX:
+            break
+        if sym not in live:
+            st = live_state(valid_bars[sym], session)
+            if st:
+                live[sym] = st
     # file piu' leggero: i dati del titolo una volta sola in "stocks", nelle liste solo l'esito
     stocks = {}
     per_list = ("passed", "total", "qualified", "score", "checks")
@@ -390,7 +463,7 @@ def main():
         "names": NAMES, "parameters": PARAMS, "universe_size": len(symbols),
         "valid": len(symbols) - len(discarded), "news_items_live": live_news,
         "lists": rankings, "stocks": stocks, "top_limit": 5, "check_names": check_names,
-        "etoro_list": bool(etoro),
+        "etoro_list": bool(etoro), "live": live, "news_fetched": news_fetched,
         "trade_plan": {"target_atr": TARGET_ATR, "stop_atr": STOP_ATR, "hold_days": 5},
         "note": "Classifiche di ricerca: nessun ordine o segnale di acquisto automatico.",
     }
@@ -398,7 +471,9 @@ def main():
     with open(DEST, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Screener aggiornati ({date}, seduta {'aperta' if session['open'] else 'chiusa'}): "
-          f"{state['screeners']['valid']} titoli validi, {live_news} notizie live, {time.time() - t0:.0f}s")
+          f"{state['screeners']['valid']} titoli validi, {len(live)} candidati live, "
+          + (f"{live_news} notizie scaricate, " if refresh_news else "notizie della scansione precedente riusate, ") +
+          f"{time.time() - t0:.0f}s")
     return 0
 
 
