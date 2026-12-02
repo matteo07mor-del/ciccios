@@ -1,10 +1,14 @@
 """Archivio news per la scheda News della dashboard (giornale digitale).
 
-Gira su GitHub ogni 20 minuti (workflow news.yml): scarica le notizie degli ultimi 7 giorni
-da Google News e Yahoo Finance per i titoli seguiti e per tutto il mercato, e le salva in
-docs/news.json. Il browser le legge da li' senza proxy, quindi la scheda News ha sempre dati
-anche quando i proxy gratuiti non rispondono. La classificazione resta in news.js.
+Gira su GitHub ogni 20 minuti (workflow news.yml) in modo INCREMENTALE:
+- riparte dall'archivio esistente (docs/news.json) e scarica solo le notizie recenti
+  (ultime 24 ore); la ricerca a 7 giorni si fa solo se l'archivio manca o e' vecchio;
+- docs/news.json      = archivio completo degli ultimi 7 giorni (primo avvio dell'app);
+- docs/news-latest.json = solo le notizie delle ultime 6 ore (file piccolo, letto dall'app
+  quando ha gia' in cache le notizie precedenti).
+La classificazione resta in news.js.
 """
+import calendar
 import json
 import os
 import re
@@ -38,6 +42,9 @@ MARKET_FEEDS = [
 ]
 MAX_AGE_S = 7 * 86400
 OUT = os.path.join("docs", "news.json")
+OUT_LATEST = os.path.join("docs", "news-latest.json")
+LATEST_S = 6 * 3600          # finestra del file "ultime notizie"
+FULL_REFRESH_S = 24 * 3600   # oltre questa eta' dell'archivio si rifa' la ricerca a 7 giorni
 UA = {"User-Agent": "Mozilla/5.0 (compatible; segnali-news/1.0)"}
 
 
@@ -117,6 +124,9 @@ def watchlist():
     try:
         d = json.load(open(os.path.join("docs", "data.json"), encoding="utf-8"))
         syms = [s["symbol"] for s in d.get("open", []) + d.get("pending", [])] + syms
+        lists = (d.get("screeners") or {}).get("lists") or {}
+        tops = [r["symbol"] for rows in lists.values() for r in rows[:5] if r.get("qualified")]
+        syms = tops + syms
     except Exception:
         pass
     try:
@@ -126,38 +136,65 @@ def watchlist():
     return list(dict.fromkeys(s.upper() for s in syms))[:30]
 
 
+def load_archive():
+    try:
+        with open(OUT, encoding="utf-8") as f:
+            d = json.load(f)
+        updated = calendar.timegm(time.strptime(d.get("updated", ""), "%Y-%m-%dT%H:%M:%SZ"))
+        return d.get("items", []), updated
+    except Exception:
+        return [], 0
+
+
+def key_of(n):
+    return re.sub(r"[^a-z0-9 ]", "", n["title"].lower())[:80]
+
+
 def main():
     syms = watchlist()
+    old, updated = load_archive()
+    full = not old or time.time() - updated > FULL_REFRESH_S
+    win = "7d" if full else "1d"           # incrementale: solo le ultime 24 ore
     jobs = []
     for s in syms:
         jobs += [lambda s=s: yahoo(s),
-                 lambda s=s: google(name_q(s) + " when:7d", s),
-                 lambda s=s: google(name_q(s) + " stock when:7d", s)]
-    jobs += [lambda q=q: google(q, None) for q in MARKET_QUERIES]
+                 lambda s=s: google(name_q(s) + f" when:{win}", s),
+                 lambda s=s: google(name_q(s) + f" stock when:{win}", s)]
+    queries = MARKET_QUERIES if full else [q.replace("when:7d", "when:1d").replace("when:2d", "when:1d") for q in MARKET_QUERIES]
+    jobs += [lambda q=q: google(q, None) for q in queries]
     jobs += [lambda u=u, n=n, st=st: rss_items(get(u), None, strip_source=st, default_source=n) for u, n, st in MARKET_FEEDS]
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=6) as ex:
         res = list(ex.map(lambda f: f(), jobs))
     cutoff = (time.time() - MAX_AGE_S) * 1000
     seen = {}
-    for n in (x for r in res for x in r):
-        if not n["title"] or n["t"] < cutoff:
+    new = 0
+    old_keys = {key_of(n) for n in old if n.get("title")}
+    # prima l'archivio, poi le notizie appena scaricate (che aggiungono ticker/immagine/riassunto)
+    for n in list(old) + [x for r in res for x in r]:
+        if not n.get("title") or not isinstance(n.get("t"), (int, float)) or n["t"] < cutoff:
             continue
-        key = re.sub(r"[^a-z0-9 ]", "", n["title"].lower())[:80]
+        key = key_of(n)
         prev = seen.get(key)
         if not prev:
             seen[key] = n
+            new += key not in old_keys
         else:  # unisce le informazioni: ticker, immagine, riassunto
             for k in ("sym", "img", "summary"):
                 if n.get(k) and not prev.get(k):
                     prev[k] = n[k]
-    items = sorted(seen.values(), key=lambda n: -n["t"])[:900]
+    items = sorted(seen.values(), key=lambda n: -n["t"])[:1200]
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    latest_cut = (time.time() - LATEST_S) * 1000
     os.makedirs("docs", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
-        json.dump({"updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "watch": syms, "items": items},
-                  f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"updated": now_iso, "watch": syms, "items": items}, f, ensure_ascii=False, separators=(",", ":"))
+    with open(OUT_LATEST, "w", encoding="utf-8") as f:
+        json.dump({"updated": now_iso, "since": int(latest_cut), "watch": syms,
+                   "items": [n for n in items if n["t"] >= latest_cut]}, f, ensure_ascii=False, separators=(",", ":"))
     ok = sum(1 for r in res if r)
-    print(f"{len(items)} notizie da {ok}/{len(jobs)} richieste in {time.time() - t0:.0f}s -> {OUT}")
+    print(f"{'Completo' if full else 'Incrementale'}: {len(items)} notizie in archivio, {new} nuove, "
+          f"{ok}/{len(jobs)} richieste riuscite in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":
