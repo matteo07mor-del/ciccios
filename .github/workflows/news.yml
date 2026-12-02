@@ -28,11 +28,13 @@ jobs:
           git config user.name "news"
           git config user.email "news@users.noreply.github.com"
           cp docs/news.json /tmp/news.json
+          cp docs/news-latest.json /tmp/news-latest.json
           for i in 1 2 3; do
             git fetch origin "$GITHUB_REF_NAME"
             git reset --hard "origin/$GITHUB_REF_NAME"
             cp /tmp/news.json docs/news.json
-            git add docs/news.json
+            cp /tmp/news-latest.json docs/news-latest.json
+            git add docs/news.json docs/news-latest.json
             if git diff --staged --quiet; then echo "Nessuna novita'."; exit 0; fi
             git commit -m "Aggiornamento news"
             if git push; then exit 0; fi
