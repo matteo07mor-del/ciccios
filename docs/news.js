@@ -3,9 +3,12 @@
    File autonomo: aggiunge la scheda "News" accanto a Tutte / Breakout / Rimbalzo
    e crea da solo la sua sezione e il suo stile. Per attivarlo basta, in index.html, prima di </body>:
        <script src="news.js" defer></script>
-   Fonti: 1) news.json, preparato ogni 20 minuti da GitHub (news_fetch.py): sempre
-   disponibile anche se i proxy gratuiti non rispondono; 2) Yahoo Finance e Google News
-   lette dal browser in tempo reale. Nessuna chiave API.
+   Fonti: 1) archivio GitHub (news_fetch.py, ogni 20 minuti): news.json completo al primo
+   avvio, poi solo news-latest.json (ultime 6 ore); 2) Yahoo Finance e Google News lette dal
+   browser, limitate alle ultime 24 ore quando la cache e' gia' piena. Nessuna chiave API.
+   Cache: le notizie gia' scaricate restano nel browser (localStorage, 7 giorni). Aprendo la
+   scheda News si vedono subito dalla cache; si scaricano solo le notizie nuove e solo se
+   l'ultimo aggiornamento e' piu' vecchio di REFRESH_MS.
    ===================================================================== */
 (function () {
   'use strict';
@@ -22,7 +25,10 @@
     JPM: 'JPMorgan', LLY: 'Eli Lilly', NVO: 'Novo Nordisk', UBER: 'Uber', SHOP: 'Shopify', COIN: 'Coinbase'
   };
   const nameOf = s => NAMES[s] || null;
-  const REFRESH_MS = 3 * 60 * 1000;      // aggiornamento automatico ogni 3 minuti
+  const REFRESH_MS = 10 * 60 * 1000;     // nuove notizie al massimo ogni 10 minuti (prima: cache)
+  const FULL_ARCHIVE_MS = 5.5 * 3600e3;   // oltre questo intervallo serve l'archivio completo
+  const CACHE_MAX = 1500;                 // notizie massime conservate nel browser
+  const K_CACHE = 'segnali-news-cache-v1';
   const MAX_AGE_H = 7 * 24;               // notizie piu' vecchie di 7 giorni ignorate
   const PERIODS = { '1': 24, '2': 48, '7': 168 };   // filtro periodo (ore)
   const CONCURRENCY = 4;                  // richieste contemporanee
@@ -196,16 +202,51 @@
   }
 
   let ARCHIVE_T = null, ARCHIVE_N = 0;
+  // archivio GitHub: completo solo se la cache e' vuota o troppo vecchia, altrimenti solo le ultime 6 ore
   async function archiveNews() {
-    try {
-      const r = await fetch('news.json?' + Date.now(), { cache: 'no-store' });
-      if (!r.ok) return [];
-      const d = await r.json();
-      ARCHIVE_T = d.updated ? Date.parse(d.updated) : null;
-      ARCHIVE_N = (d.items || []).length;
-      return (d.items || []).map(n => Object.assign({}, n, { t: typeof n.t === 'number' ? n.t : Date.parse(n.t) || 0 }));
-    } catch (e) { return []; }
+    const needFull = !CACHE.archive || Date.now() - CACHE.archive > FULL_ARCHIVE_MS;
+    const files = needFull ? ['news.json'] : ['news-latest.json', 'news.json'];
+    for (const f of files) {
+      try {
+        // no-cache: il browser rivalida (304 se il file non e' cambiato) invece di riscaricarlo
+        const r = await fetch(f, { cache: 'no-cache' });
+        if (!r.ok) continue;
+        const d = await r.json();
+        const upd = d.updated ? Date.parse(d.updated) : null;
+        // file "ultime 6 ore" piu' recente della cache ma con un buco rispetto a essa: serve il completo
+        if (f === 'news-latest.json' && d.since && CACHE.archive && d.since > CACHE.archive) continue;
+        ARCHIVE_T = upd; ARCHIVE_N = (d.items || []).length;
+        if (upd) CACHE.archive = upd;
+        return (d.items || []).map(n => Object.assign({}, n, { t: typeof n.t === 'number' ? n.t : Date.parse(n.t) || 0 }));
+      } catch (e) { /* file successivo */ }
+    }
+    return [];
   }
+
+  /* ----------------------------- cache ----------------------------- */
+  // { items: [...], quotes: {...}, fetched: ms ultimo aggiornamento, archive: ms versione archivio }
+  let CACHE = { items: [], quotes: {}, fetched: 0, archive: 0 };
+  function loadCache() {
+    const c = load(K_CACHE, null);
+    if (!c || !Array.isArray(c.items)) return;
+    const cutoff = Date.now() - MAX_AGE_H * 3600e3;
+    CACHE = { items: c.items.filter(n => n && n.title && n.t >= cutoff), quotes: c.quotes || {},
+              fetched: c.fetched || 0, archive: c.archive || 0 };
+  }
+  function saveCache() {
+    const cutoff = Date.now() - MAX_AGE_H * 3600e3;
+    let items = ITEMS.filter(n => n.t >= cutoff).slice(0, CACHE_MAX)
+      .map(n => ({ title: n.title, link: n.link, source: n.source, summary: n.summary || '', img: n.img || null,
+                   t: n.t, sym: n.sym || null, score: n.score, tags: n.tags, launch: n.launch }));
+    // se lo spazio del browser non basta, conserva le notizie piu' recenti
+    while (items.length) {
+      try {
+        localStorage.setItem(K_CACHE, JSON.stringify({ items, quotes: QUOTES, fetched: CACHE.fetched, archive: CACHE.archive }));
+        return;
+      } catch (e) { items = items.slice(0, Math.floor(items.length / 2)); }
+    }
+  }
+  const stale = () => !CACHE.fetched || Date.now() - CACHE.fetched > REFRESH_MS;
 
   // riconosce la societa' dal titolo quando la notizia non riporta il ticker ("Nvidia reinstates Huang")
   const NAME_RE = Object.keys(NAMES).map(s => [s, new RegExp('\\b' + NAMES[s].split(' ')[0].replace(/[^A-Za-z0-9-]/g, '') + '\\b', 'i')]);
@@ -223,7 +264,9 @@
   async function baseTickers() {
     try {
       const d = await (await fetch('data.json?' + Date.now())).json();
-      return [...(d.open || []), ...(d.pending || [])].map(s => s.symbol);
+      const lists = (d.screeners && d.screeners.lists) || {};
+      const tops = Object.values(lists).flatMap(rows => (rows || []).slice(0, 5).filter(r => r.qualified).map(r => r.symbol));
+      return [...new Set([...tops, ...(d.open || []), ...(d.pending || [])].map(x => x.symbol || x))];
     } catch (e) { return []; }
   }
   function buildWatch(fromApp) {
@@ -234,56 +277,75 @@
   }
 
   /* --------------------------- raccolta --------------------------- */
-  async function refresh() {
-    if (busy) return; busy = true;
-    setStatus('Aggiornamento news...', '');
-    OKREQ = 0; KOREQ = 0;
-    const syms = WATCH;
-    // le notizie citano il nome ("Nvidia"), non sempre il ticker ("NVDA"): cerca entrambi
-    const q = s => nameOf(s) ? '("' + nameOf(s).split(' ')[0] + '" OR ' + s + ')' : '(' + s + ' stock)';
-    const jobs = [
-      archiveNews,
-      ...syms.map(s => () => yahooNews(s)),
-      ...syms.map(s => () => googleNews(q(s) + ' when:7d', s)),
-      ...syms.map(s => () => googleNews(q(s) + ' stock when:7d', s)),
-      // radar di mercato: catalizzatori forti su qualsiasi societa'
-      // giornale di mercato: notizie generali, nessun evento specifico cercato apposta
-      () => rssFeed('https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en', 'Google News'),
-      () => rssFeed('https://feeds.finance.yahoo.com/rss/2.0/headline?s=QQQ,SPY,DIA,%5EIXIC,%5EGSPC&region=US&lang=en-US', 'Yahoo Finance'),
-      () => googleNews('(Nasdaq OR "Wall Street" OR "S&P 500" OR "stock market") when:2d', null),
-      () => googleNews('(earnings OR guidance OR analyst OR outlook) stocks when:7d', null),
-      () => googleNews('(merger OR acquisition OR launch OR unveils OR deal OR lawsuit) stock when:7d', null),
-    ];
-    const [res, quotes] = await Promise.all([pool(jobs, j => j()), pool(syms, quote)]);
-    syms.forEach((s, i) => { if (quotes[i]) QUOTES[s] = quotes[i]; });
-
+  // unisce nuove notizie a quelle gia' in memoria/cache; ritorna quante sono davvero nuove
+  function merge(list) {
     const seen = new Map(), cutoff = Date.now() - MAX_AGE_H * 3600e3;
-    res.flat().filter(Boolean).forEach(n => {
+    ITEMS.forEach(n => { if (n.t >= cutoff) seen.set(norm(n.title), n); });
+    let fresh = 0;
+    (list || []).filter(Boolean).forEach(n => {
       if (!n.title || !n.t || n.t < cutoff) return;
       // ticker: quello richiesto, altrimenti estratto dal titolo (es. "(NVDA)", "NASDAQ:NVDA")
-      let sym = n.sym || symFromTitle(n.title);
+      const sym = n.sym || symFromTitle(n.title);
       const key = norm(n.title);
-      const c = classify(n.title);
       const prev = seen.get(key);
-      if (!prev || n.t > prev.t || (!prev.img && n.img) || (!prev.summary && n.summary))
-        seen.set(key, Object.assign({}, prev || {}, n, {
-          sym: sym || (prev && prev.sym) || null,
-          img: n.img || (prev && prev.img) || null,
-          summary: n.summary || (prev && prev.summary) || '',
-          t: Math.max(n.t, prev ? prev.t : 0) }, c));
+      // gia' in cache e senza informazioni in piu': non serve rielaborarla
+      if (prev && n.t <= prev.t && (prev.img || !n.img) && (prev.summary || !n.summary) && (prev.sym || !sym)) return;
+      if (!prev) fresh++;
+      seen.set(key, Object.assign({}, prev || {}, n, {
+        sym: (prev && prev.sym) || sym || null,
+        img: n.img || (prev && prev.img) || null,
+        summary: n.summary || (prev && prev.summary) || '',
+        t: Math.max(n.t, prev ? prev.t : 0) }, classify(n.title)));
     });
-    ITEMS = [...seen.values()].sort((a, b) => b.t - a.t);
-    lastOk = ITEMS.length ? new Date() : lastOk;
-    busy = false;
+    ITEMS = [...seen.values()].sort((a, b) => b.t - a.t).slice(0, CACHE_MAX);
+    return fresh;
+  }
+
+  async function refresh(force) {
+    if (busy) return;
+    if (!force && !stale()) { render(); return; }      // notizie in cache ancora fresche: nessun download
+    busy = true;
+    setStatus('Aggiornamento news...', '');
+    OKREQ = 0; KOREQ = 0;
+    let fresh = 0;
+    try {
+      // 1) archivio GitHub (veloce): solo le ultime 6 ore se la cache e' gia' piena; salvato subito
+      fresh += merge(await archiveNews());
+      if (ITEMS.length) { lastOk = new Date(); saveCache(); render(); }
+
+      // 2) fonti live: con la cache piena bastano le ultime 24 ore
+      const syms = WATCH;
+      const win = CACHE.fetched && Date.now() - CACHE.fetched < 24 * 3600e3 ? '1d' : '7d';
+      // le notizie citano il nome ("Nvidia"), non sempre il ticker ("NVDA"): cerca entrambi
+      const q = s => nameOf(s) ? '("' + nameOf(s).split(' ')[0] + '" OR ' + s + ')' : '(' + s + ' stock)';
+      const jobs = [
+        ...syms.map(s => () => yahooNews(s)),
+        ...syms.map(s => () => googleNews(q(s) + ' when:' + win, s)),
+        ...syms.map(s => () => googleNews(q(s) + ' stock when:' + win, s)),
+        // giornale di mercato: notizie generali, nessun evento specifico cercato apposta
+        () => rssFeed('https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en', 'Google News'),
+        () => rssFeed('https://feeds.finance.yahoo.com/rss/2.0/headline?s=QQQ,SPY,DIA,%5EIXIC,%5EGSPC&region=US&lang=en-US', 'Yahoo Finance'),
+        () => googleNews('(Nasdaq OR "Wall Street" OR "S&P 500" OR "stock market") when:' + (win === '1d' ? '1d' : '2d'), null),
+        () => googleNews('(earnings OR guidance OR analyst OR outlook) stocks when:' + win, null),
+        () => googleNews('(merger OR acquisition OR launch OR unveils OR deal OR lawsuit) stock when:' + win, null),
+      ];
+      const [res, quotes] = await Promise.all([pool(jobs, j => j()), pool(syms, quote)]);
+      syms.forEach((s, i) => { if (quotes[i]) QUOTES[s] = quotes[i]; });
+      fresh += merge(res.flat());
+      lastOk = ITEMS.length ? new Date() : lastOk;
+      if (OKREQ > 0 || ARCHIVE_N > 0) CACHE.fetched = Date.now();
+      saveCache();
+    } finally {
+      busy = false;
+    }
     render();
     notifyNew();
     if (document.body.classList.contains('nw-mode')) markSeen(); else updateBadge();
     const n = ITEMS.length, live = OKREQ, tot = OKREQ + KOREQ;
-    const arch = ARCHIVE_T ? ' · archivio GitHub delle ' + new Date(ARCHIVE_T).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ' · archivio GitHub non trovato';
-    SOURCES_OK = live > 0 || ARCHIVE_N > 0;
-    if (n) setStatus('Aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie · fonti live ' + live + '/' + tot + arch, live || ARCHIVE_N ? 'on' : 'off');
-    else setStatus('Fonti news non raggiungibili (live 0/' + tot + arch + '): riprovo tra 3 minuti', 'off');
-    render();
+    const arch = ARCHIVE_T ? ' · archivio GitHub delle ' + new Date(ARCHIVE_T).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ' · archivio GitHub non raggiunto';
+    SOURCES_OK = live > 0 || ARCHIVE_N > 0 || n > 0;
+    if (n) setStatus('Aggiornate alle ' + new Date().toLocaleTimeString('it-IT') + ' · ' + n + ' notizie (' + fresh + ' nuove, le altre dalla cache) · fonti live ' + live + '/' + tot + arch, live || ARCHIVE_N ? 'on' : 'off');
+    else setStatus('Fonti news non raggiungibili (live 0/' + tot + arch + '): riprovo tra 10 minuti', 'off');
   }
 
   /* -------------------- valutazione per titolo -------------------- */
@@ -366,7 +428,7 @@
     if (!all.length) {
       $('np-front').innerHTML = '';
       $('nw-radar').innerHTML = '<div class="nw-empty">' + (busy ? 'Caricamento delle notizie...' : SOURCES_OK ? 'Nessuna notizia ' + periodText() + ' per questo filtro.'
-        : 'Non riesco a leggere le notizie in questo momento. Riprovo tra 3 minuti.') + '</div>';
+        : 'Non riesco a leggere le notizie in questo momento. Riprovo tra 10 minuti.') + '</div>';
       $('np-more').hidden = true;
     } else {
       // apertura: la notizia piu' rilevante delle ultime 24 ore (con immagine se possibile), poi le piu' recenti
@@ -563,7 +625,7 @@
   }
 
   function bind() {
-    $('nw-refresh').addEventListener('click', refresh);
+    $('nw-refresh').addEventListener('click', () => refresh(true));
     $('np-more').addEventListener('click', () => { SHOWN += 40; render(); });
     $('nw-per').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -580,7 +642,7 @@
       save(K_HIDE, load(K_HIDE, []).filter(x => x !== s));
       $('nw-input').value = '';
       if (!WATCH.includes(s)) WATCH = [s, ...WATCH].slice(0, 20);
-      refresh();
+      refresh(true);
     };
     $('nw-addbtn').addEventListener('click', add);
     $('nw-input').addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
@@ -599,9 +661,7 @@
       if (p !== 'granted') alert('Avvisi non autorizzati: puoi abilitarli dalle impostazioni del browser.');
     });
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && (!lastOk || Date.now() - lastOk > REFRESH_MS)) refresh();
-    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
     setInterval(() => { if (ITEMS.length) render(); }, 60000);   // aggiorna "x min fa"
   }
 
@@ -618,7 +678,8 @@
       if (on) { if (info.textContent !== NEWS_INFO) stratText = info.textContent; info.textContent = NEWS_INFO; }
       else if (info.textContent === NEWS_INFO) info.textContent = stratText;
     }
-    if (on) { markSeen(); if (READY && (!lastOk || Date.now() - lastOk > 60000)) refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    // apertura della scheda: mostra subito la cache; scarica solo se l'ultimo aggiornamento e' vecchio
+    if (on) { markSeen(); render(); if (READY) refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   }
   // contatore delle notizie forti non ancora viste nella scheda
   const K_TABSEEN = 'segnali-news-tabseen';
@@ -663,12 +724,19 @@
 
   async function init() {
     injectCss(); injectSection(); bind();
+    loadCache();
+    ITEMS = CACHE.items.slice().sort((a, b) => b.t - a.t); QUOTES = CACHE.quotes || {};
+    if (ITEMS.length) {
+      lastOk = new Date(CACHE.fetched || Date.now());
+      setStatus('Dalla cache: ' + ITEMS.length + ' notizie · ultimo aggiornamento ' + ago(CACHE.fetched || Date.now()), 'on');
+    }
     const hasTab = addTab();
     if (!hasTab) document.body.classList.add('nw-mode');      // pagina senza selettore: mostra sempre le news
     else if (load(K_MODE, false)) setTimeout(() => setMode(true), 0);
     WATCH = buildWatch(await baseTickers());
     READY = true;
-    render(); refresh();
+    render(); updateBadge();
+    refresh();       // scarica solo se la cache e' piu' vecchia di REFRESH_MS
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
